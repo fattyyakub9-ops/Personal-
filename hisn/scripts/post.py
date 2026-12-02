@@ -153,36 +153,96 @@ def spaced(dr, xy, text, f, fill, tracking):
 
 
 # ---------------------------------------------------------------- image
-def build_image(d, path):
-    W, H = 1080, 1350  # 4:5 portrait
-    icon = Image.open(ICON).convert("RGB")
+W, H = 1080, 1350  # 4:5 portrait
 
-    # paper background with a soft watercolour wash from the icon
+# Each style: colours for every element + how the background/frame is painted.
+STYLES = {
+    "classic": dict(  # paper, blue watercolour wash, double gold frame
+        label=BLUE, title=NAVY, arabic=NAVY, meaning=MUTED, accent=GOLD,
+        rule=SKY, pill=BLUE, pill_text=(255, 255, 255), ref=MUTED, ring=GOLD),
+    "night": dict(  # deep navy, gold ornaments, ivory text
+        label=(214, 182, 112), title=(246, 240, 226), arabic=(255, 252, 244),
+        meaning=(196, 208, 224), accent=(214, 182, 112), rule=(214, 182, 112),
+        pill=(214, 182, 112), pill_text=(18, 32, 56), ref=(170, 184, 204),
+        ring=(214, 182, 112)),
+    "card": dict(  # icon watercolour full-bleed, white rounded card
+        label=BLUE, title=NAVY, arabic=NAVY, meaning=MUTED, accent=BLUE,
+        rule=SKY, pill=NAVY, pill_text=(255, 255, 255), ref=MUTED,
+        ring=(255, 255, 255)),
+    "minimal": dict(  # clean white, blue header band, no frame
+        label=(220, 234, 248), title=(255, 255, 255), arabic=NAVY, meaning=MUTED,
+        accent=BLUE, rule=BLUE, pill=(232, 241, 250), pill_text=NAVY, ref=MUTED,
+        ring=(255, 255, 255)),
+}
+
+
+def blobs(img, spec):
+    for (bx, by, br, col, a) in spec:
+        layer = Image.new("RGB", (W, H), col)
+        mask = Image.new("L", (W, H), 0)
+        ImageDraw.Draw(mask).ellipse((bx - br, by - br, bx + br, by + br), fill=a)
+        img.paste(layer, (0, 0), mask.filter(ImageFilter.GaussianBlur(br * 0.45)))
+
+
+def frame(dr, m, color, bg):
+    dr.rectangle((m, m, W - m, H - m), outline=color, width=3)
+    dr.rectangle((m + 12, m + 12, W - m - 12, H - m - 12), outline=color, width=1)
+    for x, y in ((m, m), (W - m, m), (m, H - m), (W - m, H - m)):
+        diamond(dr, x, y, 13, bg)
+        diamond(dr, x, y, 10, color)
+
+
+def background(style, icon):
+    """Return (image, top_y_for_logo, side_margin, bottom_margin)."""
+    if style == "night":
+        img = Image.new("RGB", (W, H), (16, 30, 54))
+        blobs(img, ((540, 620, 520, (34, 64, 104), 200), (540, 640, 260, (92, 78, 52), 60)))
+        frame(ImageDraw.Draw(img), 42, STYLES[style]["accent"], (16, 30, 54))
+        return img, 90, 42, 42
+    if style == "card":
+        img = Image.new("RGB", (W, H), (120, 172, 220))
+        blobs(img, (
+            (100, 100, 460, (70, 132, 196), 220), (1000, 1250, 480, (66, 124, 190), 220),
+            (980, 120, 360, (168, 208, 240), 200), (80, 1250, 380, (176, 214, 242), 200),
+            (540, 675, 420, (238, 214, 150), 90),
+        ))
+        m = 70
+        shadow = Image.new("L", (W, H), 0)
+        ImageDraw.Draw(shadow).rounded_rectangle((m, m + 12, W - m, H - m + 12), 44, fill=110)
+        img.paste((20, 50, 90), (0, 0), shadow.filter(ImageFilter.GaussianBlur(22)))
+        card = Image.new("L", (W, H), 0)
+        ImageDraw.Draw(card).rounded_rectangle((m, m, W - m, H - m), 44, fill=250)
+        img.paste((255, 255, 255), (0, 0), card)
+        return img, 108, m, m
+    if style == "minimal":
+        img = Image.new("RGB", (W, H), (255, 255, 255))
+        dr = ImageDraw.Draw(img)
+        dr.rectangle((0, 0, W, 470), fill=BLUE)
+        blobs(img, ((900, 80, 300, (96, 156, 210), 160), (120, 420, 260, (48, 108, 168), 120)))
+        dr = ImageDraw.Draw(img)
+        dr.rectangle((0, 470, W, H), fill=(255, 255, 255))
+        dr.rectangle((0, H - 14, W, H), fill=BLUE)
+        return img, 70, 0, 14
+    # classic
     img = Image.new("RGB", (W, H), PAPER)
-    # soft watercolour blobs in the icon's blue, plus a faint golden glow
-    for (bx, by, br, col, a) in (
+    blobs(img, (
         (120, 140, 420, (168, 206, 236), 150),
         (980, 260, 360, (190, 220, 244), 130),
         (60, 1180, 460, (176, 212, 240), 140),
         (1000, 1250, 380, (160, 200, 234), 120),
         (540, 760, 300, (247, 222, 160), 70),
-    ):
-        layer = Image.new("RGB", (W, H), col)
-        mask = Image.new("L", (W, H), 0)
-        ImageDraw.Draw(mask).ellipse((bx - br, by - br, bx + br, by + br), fill=a)
-        img.paste(layer, (0, 0), mask.filter(ImageFilter.GaussianBlur(br * 0.45)))
+    ))
+    frame(ImageDraw.Draw(img), 42, GOLD, PAPER)
+    return img, 90, 42, 42
+
+
+def build_image(d, path, style="classic"):
+    c = STYLES[style]
+    icon = Image.open(ICON).convert("RGB")
+    img, ly, m, mb = background(style, icon)
     dr = ImageDraw.Draw(img)
-
-    # double frame with corner ornaments
-    m = 42
-    dr.rectangle((m, m, W - m, H - m), outline=GOLD, width=3)
-    dr.rectangle((m + 12, m + 12, W - m - 12, H - m - 12), outline=GOLD, width=1)
-    for cx, cy in ((m, m), (W - m, m), (m, H - m), (W - m, H - m)):
-        diamond(dr, cx, cy, 13, PAPER)
-        diamond(dr, cx, cy, 10, GOLD)
-
     cx = W / 2
-    inner = W - 2 * m - 130
+    inner = W - 2 * max(m, 42) - 130
 
     # logo
     ls = 132
@@ -190,43 +250,48 @@ def build_image(d, path):
     lm = Image.new("L", (ls * 4, ls * 4), 0)
     ImageDraw.Draw(lm).ellipse((0, 0, ls * 4, ls * 4), fill=255)
     lm = lm.resize((ls, ls), Image.LANCZOS)
-    ly = m + 48
-    dr.ellipse((cx - ls / 2 - 7, ly - 7, cx + ls / 2 + 7, ly + ls + 7), fill=PAPER, outline=GOLD, width=3)
+    dr.ellipse((cx - ls / 2 - 7, ly - 7, cx + ls / 2 + 7, ly + ls + 7), fill=c["ring"], outline=c["ring"], width=3)
     img.paste(logo, (int(cx - ls / 2), ly), lm)
 
     # chapter label + title
     y = ly + ls + 34
     spaced(dr, (cx, y), f"{d['chapter_no']}  ·  {d['chapter'].upper()}",
-           font("Cormorant.ttf", 25, "SemiBold"), BLUE, 3)
+           font("Cormorant.ttf", 25, "SemiBold"), c["label"], 3)
     y += 46
-    ft, tl, lh = fit(dr, d["title"].replace(" " + SAW, "\u00a0" + SAW), "Cormorant.ttf", inner, 120, 54, 38, 1.12, "Bold")
+    ft, tl, lh = fit(dr, d["title"].replace(" " + SAW, "\u00a0" + SAW), "Cormorant.ttf",
+                     inner, 120, 54, 38, 1.12, "Bold")
     for line in tl:
-        mixed(dr, cx, y, line, ft, NAVY)
+        mixed(dr, cx, y, line, ft, c["title"])
         y += lh
-    y += 22
-    divider(dr, cx, y, 150, GOLD)
-    y += 40
+    if style == "minimal":
+        y = max(y, 470) + 50
+    else:
+        y += 22
+        divider(dr, cx, y, 150, c["accent"])
+        y += 40
 
-    # footer band (drawn first so we know the space left)
-    foot_top = H - m - 150
+    foot_top = H - mb - 150
 
     # Arabic + English meaning share the middle space (Arabic gets more)
     avail = foot_top - y - 40
-    ar_h = avail * 0.58
-    fa, al, alh = fit(dr, d["arabic"], "Amiri-Bold.ttf", inner, ar_h, 76, 30, 1.78)
+    fa, al, alh = fit(dr, d["arabic"], "Amiri-Bold.ttf", inner, avail * 0.58, 76, 30, 1.78)
     meaning = d["meaning"].replace("\n\n", " ")
     me_h = avail - len(al) * alh - 60
-    fm, ml, mlh = fit(dr, f"“{meaning}”", "Cormorant-Italic.ttf", inner + 20, me_h, 34, 22, 1.28, "Medium Italic")
+    fm, ml, mlh = fit(dr, f"“{meaning}”", "Cormorant-Italic.ttf", inner + 20, me_h,
+                      34, 22, 1.28, "Medium Italic")
     block = len(al) * alh + 60 + len(ml) * mlh
     y += max(0, (avail - block) / 2)
     for line in al:
-        dr.text((cx, y), line, font=fa, fill=NAVY, anchor="ma", direction="rtl")
+        dr.text((cx, y), line, font=fa, fill=c["arabic"], anchor="ma", direction="rtl")
         y += alh
     y += 14
-    dr.line((cx - 40, y + 10, cx + 40, y + 10), fill=SKY, width=3)
+    if style == "minimal":
+        diamond(dr, cx, y + 10, 6, c["rule"])
+    else:
+        dr.line((cx - 40, y + 10, cx + 40, y + 10), fill=c["rule"], width=3)
     y += 46
     for line in ml:
-        mixed(dr, cx, y, line, fm, MUTED)
+        mixed(dr, cx, y, line, fm, c["meaning"])
         y += mlh
 
     # footer: recitation pill + reference
@@ -241,10 +306,10 @@ def build_image(d, path):
     pill = f"{d['count']}  ·  {when}" if d.get("count") else when
     fp = font("Cormorant.ttf", 30, "Bold")
     pw = dr.textlength(pill, font=fp) + 70
-    dr.rounded_rectangle((cx - pw / 2, fy, cx + pw / 2, fy + 54), 27, fill=BLUE)
-    dr.text((cx, fy + 27), pill, font=fp, fill=(255, 255, 255), anchor="mm")
+    dr.rounded_rectangle((cx - pw / 2, fy, cx + pw / 2, fy + 54), 27, fill=c["pill"])
+    dr.text((cx, fy + 27), pill, font=fp, fill=c["pill_text"], anchor="mm")
     spaced(dr, (cx, fy + 76), f"HISN AL-MUSLIM  ·  {d['page'].upper()}",
-           font("Cormorant.ttf", 22, "SemiBold"), MUTED, 3)
+           font("Cormorant.ttf", 22, "SemiBold"), c["ref"], 3)
 
     img.save(path, quality=95)
 
@@ -310,7 +375,7 @@ def main():
     d = pending[0]
     OUT.mkdir(exist_ok=True)
     img = OUT / f"dua-{d['id']}.jpg"
-    build_image(d, img)
+    build_image(d, img, state.get("style", "classic"))
     text = build_text(d)
     (OUT / f"dua-{d['id']}.txt").write_text(text, encoding="utf-8")
 
