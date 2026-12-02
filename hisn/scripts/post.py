@@ -13,6 +13,7 @@ import json
 import os
 import sys
 import textwrap
+import urllib.error
 import urllib.request
 import uuid
 from datetime import datetime, date
@@ -183,8 +184,11 @@ def tg(method, fields, files=None):
     body += f"--{boundary}--\r\n".encode()
     req = urllib.request.Request(url, body, {
         "Content-Type": f"multipart/form-data; boundary={boundary}"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        res = json.load(r)
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            res = json.load(r)
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"Telegram {method} failed: {e.code} {e.read().decode()}") from None
     if not res.get("ok"):
         raise RuntimeError(res)
     return res
