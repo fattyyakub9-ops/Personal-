@@ -1,0 +1,220 @@
+<title>جدول طالب العلم</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday: a study companion, calm and dignified
+   IDEA a manuscript wird card: the day read as a sequence of awrad, each ticked when done
+   PICTURE a full-width day ribbon from Fajr to sleep, coloured by activity, with a marker at the current time
+   COLOUR white / deep emerald ground band, ink near-black green, gold accent for "now", soft mint for study
+   TYPE Amiri 700 display + IBM Plex Sans Arabic text
+   LAYOUT laptop: green band with title + ribbon, then today's list beside the week table; phone: stacked title, ribbon, list */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#07140f);--ink:light-dark(#0d1f18,#e6f1ec);--mute:light-dark(#53665d,#9db3a8);--band:light-dark(#0b4a3a,#0b2f25);--bandink:#f2faf6;--study:light-dark(#14a37f,#2cc79d);--drill:light-dark(#0b6e8a,#3aa9c9);--work:light-dark(#c9d3ce,#2a3a33);--teach:light-dark(#d7a42b,#e0b445);--rest:light-dark(#eef3f0,#14241d);--line:light-dark(#dfe7e3,#1f322a);--gold:#e0a91c;--card:light-dark(#f6faf8,#0d1f18)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Arabic",Tahoma,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin-inline:auto}
+.hero{background:var(--band);color:var(--bandink);margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 2.5rem)}
+h1,h2{font-family:Amiri,serif;font-weight:700;line-height:1.15;margin:0}
+h1{font-size:clamp(34px,5vw,50px)}
+h2{font-size:clamp(26px,3vw,34px);margin-bottom:14px}
+.top{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:end;justify-content:space-between}
+.sub{margin:6px 0 0;opacity:.85}
+.count{display:flex;gap:20px;flex-wrap:wrap}
+.count div{text-align:center}
+.count b{display:block;font-size:clamp(30px,4vw,42px);line-height:1;font-family:Amiri,serif;color:var(--gold)}
+.count span{font-size:13px;opacity:.85}
+.ribbon{margin-top:28px;position:relative}
+.bar{display:flex;height:58px;border-radius:10px;overflow:hidden;direction:ltr}
+.bar div{display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:500;color:#0d1f18;overflow:hidden;white-space:nowrap;border-left:1px solid rgba(0,0,0,.08)}
+.now{position:absolute;top:-8px;bottom:22px;width:3px;background:var(--gold);border-radius:2px;direction:ltr}
+.now::before{content:"";position:absolute;top:-4px;left:-5px;width:13px;height:13px;border-radius:50%;background:var(--gold)}
+.ticks{display:flex;justify-content:space-between;direction:ltr;font-size:13px;opacity:.8;margin-top:6px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px;font-size:14px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-left:6px;vertical-align:-1px}
+.days{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}
+.days button{font:inherit;font-size:15px;padding:9px 14px;min-height:44px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.days button[aria-pressed=true]{background:var(--band);color:var(--bandink);border-color:var(--band)}
+.days button.today{box-shadow:inset 0 -3px 0 var(--gold)}
+.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
+.list{list-style:none;margin:0;padding:0}
+.item{display:grid;grid-template-columns:5.2em minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.item time{font-weight:700;font-size:18px;white-space:nowrap;direction:ltr;text-align:right}
+.item .t{font-weight:700}
+.item .d{font-size:14px;color:var(--mute)}
+.item .k{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:8px}
+.item.cur{background:color-mix(in srgb,var(--gold) 14%,transparent);border-radius:10px;padding-inline:10px;border-bottom-color:transparent}
+.item.done .t{text-decoration:line-through;opacity:.55}
+.chk{width:28px;height:28px;accent-color:var(--study);cursor:pointer}
+.nowtag{font-size:12px;background:var(--gold);color:#1b1300;border-radius:999px;padding:1px 8px;margin-right:6px;font-weight:700}
+.prog{height:8px;background:var(--rest);border-radius:99px;overflow:hidden;margin:4px 0 6px}
+.prog div{height:100%;background:var(--study);width:0;transition:width .3s}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:right}
+th{font-size:14px;color:var(--mute);font-weight:500}
+tr.today td{background:color-mix(in srgb,var(--gold) 12%,transparent)}
+td.hard{color:var(--drill);font-weight:700}
+.note{font-size:14px;color:var(--mute);margin-top:10px}
+.plan{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:8px}
+.plan div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.plan b{display:block;color:var(--study);font-size:14px}
+.course{background:var(--card)}
+.weeks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 36px}
+.week h3{margin:0 0 4px;font-size:19px}
+.week p{margin:0 0 6px;font-size:14px;color:var(--mute)}
+.les{display:grid;grid-template-columns:auto 2em minmax(0,1fr);gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.les .n{font-weight:700;color:var(--mute);text-align:center}
+.les.done span:last-child{text-decoration:line-through;opacity:.55}
+.les.next{font-weight:700}
+.warn{border-right:4px solid var(--gold);padding:10px 14px;background:color-mix(in srgb,var(--gold) 10%,transparent);border-radius:6px;margin-top:20px;font-size:15px}
+.reset{font:inherit;font-size:14px;background:none;border:1px solid var(--line);color:var(--mute);border-radius:8px;padding:8px 12px;min-height:40px;cursor:pointer;margin-top:12px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}.plan{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.weeks{grid-template-columns:minmax(0,1fr)}.bar div{font-size:0}table{font-size:13px}th,td{padding:6px 4px}.item{grid-template-columns:4.4em minmax(0,1fr) auto}}
+</style>
+
+<div dir="rtl">
+<section class="band hero">
+ <div class="wrap">
+  <div class="top">
+   <div>
+    <h1>جدول طالب العلم</h1>
+    <p class="sub" id="sub">ورد المذاكرة اليومي حتى امتحانات يناير</p>
+   </div>
+   <div class="count">
+    <div><b id="cDays">—</b><span>يومًا حتى يناير</span></div>
+    <div><b id="cToday">0/0</b><span>جلسات اليوم</span></div>
+    <div><b id="cLes">0/28</b><span>دروس Claude</span></div>
+   </div>
+  </div>
+  <div class="ribbon" id="ribbon"></div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap">
+  <div class="days" id="days" role="group" aria-label="اختر اليوم"></div>
+  <div class="grid">
+   <div>
+    <h2 id="dayTitle">اليوم</h2>
+    <div class="prog"><div id="prog"></div></div>
+    <ul class="list" id="list"></ul>
+    <p class="note">الأوقات تقريبية: قدّمها أو أخّرها بحسب مواقيت العصر والمغرب في بلدك. في وقت العمل راجع بطاقات صغيرة: تعريفات المصطلح، وأسماء الرواة، ومسائل التوحيد.</p>
+   </div>
+   <div>
+    <h2>توزيع الأسبوع</h2>
+    <div class="scroll"><table>
+     <thead><tr><th>اليوم</th><th>بعد العصر</th><th>9:30 ليلًا</th></tr></thead>
+     <tbody id="week"></tbody>
+    </table></div>
+    <p class="note">دراسة الأسانيد أصعب مادة، فلها 3 جلسات رئيسية في الأسبوع وتمرين يومي بعد المغرب.</p>
+    <h2 style="margin-top:28px">الطريق إلى الامتحان</h2>
+    <div class="plan">
+     <div><b>الأسبوع 1</b>قراءة المقرر وفهمه</div>
+     <div><b>الأسبوع 2</b>إكمال القراءة والفهم</div>
+     <div><b>الأسبوع 3</b>تلخيص كل مادة وحل أسئلة</div>
+     <div><b>الأسبوع 4</b>الملخصات ونماذج الامتحانات</div>
+    </div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band course">
+ <div class="wrap">
+  <h2>الكسب باستخدام Claude: 28 درسًا</h2>
+  <p class="note" style="margin-top:-6px;margin-bottom:20px">درس كل ليلة من 11:00 إلى 11:30. ضع علامة عند إنهاء الدرس، ثم اكتب لي في المحادثة: «الدرس التالي».</p>
+  <div class="weeks" id="weeks"></div>
+  <div class="warn">أمانة علمية: لا تنقل عن Claude تخريجًا ولا حكمًا على حديث ولا نسبة نص إلا بعد مراجعته في المصادر بنفسك.</div>
+  <button class="reset" id="reset" type="button">مسح علامات هذا الأسبوع</button>
+ </div>
+</section>
+</div>
+
+<script>
+{
+const C={work:'var(--work)',rest:'var(--rest)',study:'var(--study)',drill:'var(--drill)',teach:'var(--teach)',claude:'var(--gold)',sleep:'var(--band)'};
+const DAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+const ORDER=[6,0,1,2,3,4,5];
+const A=['توحيد','سيرة تحليلية','مناهج المفسرين','توحيد','سيرة تحليلية','',  'خطابة'];
+const B=['التخريج','دراسة الأسانيد','التخريج','دراسة الأسانيد','مناهج المفسرين','مراجعة أسبوعية + كتابة خطبة قصيرة','دراسة الأسانيد'];
+const m=s=>{const[h,mi]=s.split(':').map(Number);return h*60+mi};
+function slots(d){
+ const wk=d===6||d===0, fri=d===5, out=[];
+ out.push({s:'5:00',e:'14:00',t:'العمل',d:'مراجعة بطاقات خفيفة في أوقات الفراغ',k:'work'});
+ out.push({s:'14:00',e:wk?'15:00':'15:30',t:'غداء وقيلولة',d:'لا تتركها، فنومك في الليل قصير',k:'rest'});
+ if(wk)out.push({s:'15:00',e:'16:00',t:'تدريس',d:'درس السبت والأحد',k:'teach'});
+ if(!fri)out.push({s:wk?'16:15':'15:30',e:'17:00',t:A[d],d:'الجلسة الأولى، بعد العصر',k:'study',c:1});
+ if(!fri)out.push({s:'17:30',e:'18:05',t:'تمرين الأسانيد',d:'بعد المغرب: إسناد واحد تدرسه رجلًا رجلًا',k:'drill',c:1});
+ out.push({s:'19:00',e:'21:00',t:'تدريس القرآن للأطفال',d:'',k:'teach'});
+ out.push({s:'21:30',e:'23:00',t:B[d],d:fri?'راجع ملخصات الأسبوع لكل المواد':'الجلسة الثانية، المادة الرئيسية',k:'study',c:1});
+ out.push({s:'23:00',e:'23:30',t:'درس Claude اليومي',d:'اكتب لي: «الدرس التالي»',k:'claude',c:1});
+ out.push({s:'23:30',e:'23:59',t:'النوم',d:'لتصحو للفجر نشيطًا',k:'sleep'});
+ return out;
+}
+const LES=[
+ ['الأساسيات','استخدام Claude بإتقان',['كتابة الطلب الجيد: الدور والمهمة والتفاصيل والشكل','استخدام Claude في المذاكرة: تلخيص وأسئلة ومخططات','إعادة الصياغة والتلخيص للآخرين','الترجمة بين العربية والإنجليزية','التدقيق اللغوي وتحسين النصوص','حدود Claude: متى تتحقق ومن أين','تطبيق: أول خدمة كتابة بسيطة']],
+ ['خدمات الكتابة','أكثر ما يطلبه العملاء',['كتابة المحتوى لوسائل التواصل','كتابة المقالات وتحسينها لمحركات البحث','تفريغ الدروس الصوتية وتنسيقها','كتابة الخطب والكلمات المناسباتية','تأليف القصص والكتيبات للأطفال','كتابة نصوص فيديوهات يوتيوب والبودكاست','تطبيق: نموذج أعمال كتابية']],
+ ['الأدوات والتقنية','خدمات بلا خبرة برمجة',['صنع صفحة أو موقع بسيط لعميل','جداول Excel للمحلات والأعمال','العروض التقديمية','تصميم أوراق العمل والمواد التعليمية','أتمتة الأعمال المتكررة','صنع أدوات وتطبيقات صغيرة','تطبيق: معرض أعمالك على صفحة واحدة']],
+ ['العمل الحر','من المهارة إلى الدخل',['اختيار مجالك الأنسب','المنصات: خمسات ومستقل وFiverr وUpwork','كتابة ملفك الشخصي','كيف تسعّر خدماتك','التعامل مع العملاء والتسليم','التسويق لنفسك','خطة الشهر الأول للكسب']]
+];
+const today=new Date().getDay();
+let sel=today;
+const load=k=>{try{return JSON.parse(localStorage.getItem(k)||'{}')}catch(e){return{}}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const weekKey=()=>{const d=new Date();const sat=new Date(d);sat.setDate(d.getDate()-((d.getDay()+1)%7));return 'wk'+sat.toISOString().slice(0,10)};
+let done=load(weekKey()), les=load('lessons');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nowMin=()=>{const d=new Date();return d.getHours()*60+d.getMinutes()};
+const fmt=s=>{let[h,mi]=s.split(':').map(Number);const p=h>=12?'م':'ص';h=h%12||12;return h+':'+String(mi).padStart(2,'0')+' '+p};
+
+function ribbon(){
+ const sl=slots(sel),start=m('5:00'),end=m('23:59'),tot=end-start;
+ let cells=[],t=start;
+ sl.forEach(x=>{const a=m(x.s),b=m(x.e);if(a>t)cells.push({w:a-t,k:'rest',t:''});cells.push({w:b-a,k:x.k,t:x.t});t=b});
+ const lbl=['5ص','8ص','11ص','2م','5م','8م','11م'];
+ let h='<div class="bar">'+cells.map(c=>`<div style="flex:${c.w};background:${C[c.k]};${c.k==='sleep'?'color:#f2faf6':''}" title="${esc(c.t)}">${c.w>=60?esc(c.t.split(' ')[0]):''}</div>`).join('')+'</div>';
+ const n=nowMin();
+ if(sel===today&&n>=start&&n<=end)h+=`<div class="now" style="left:${(n-start)/tot*100}%" aria-label="الآن"></div>`;
+ h+='<div class="ticks">'+lbl.map(x=>`<span>${x}</span>`).join('')+'</div>';
+ h+='<div class="legend">'+[['study','مذاكرة'],['drill','تمرين الأسانيد'],['teach','تدريس'],['claude','درس Claude'],['work','عمل']].map(([k,t])=>`<span><i style="background:${C[k]}"></i>${t}</span>`).join('')+'</div>';
+ document.getElementById('ribbon').innerHTML=h;
+}
+function list(){
+ const sl=slots(sel),n=nowMin();
+ document.getElementById('dayTitle').textContent=(sel===today?'اليوم: ':'')+DAYS[sel];
+ let c=0,dn=0;
+ document.getElementById('list').innerHTML=sl.map((x,i)=>{
+  const id=sel+'-'+i,isD=!!done[id],cur=sel===today&&n>=m(x.s)&&n<m(x.e);
+  if(x.c){c++;if(isD)dn++}
+  return `<li class="item${cur?' cur':''}${isD?' done':''}"><time>${fmt(x.s)}</time><div><div class="t"><span class="k" style="background:${C[x.k]}"></span>${esc(x.t)}${cur?'<span class="nowtag">الآن</span>':''}</div>${x.d?`<div class="d">${esc(x.d)}</div>`:''}</div>${x.c?`<input type="checkbox" class="chk" data-id="${id}" ${isD?'checked':''} aria-label="أنهيت ${esc(x.t)}">`:'<span></span>'}</li>`;
+ }).join('');
+ document.getElementById('prog').style.width=(c?dn/c*100:0)+'%';
+ if(sel===today)document.getElementById('cToday').textContent=dn+'/'+c;
+}
+function days(){
+ document.getElementById('days').innerHTML=ORDER.map(d=>`<button type="button" data-d="${d}" aria-pressed="${d===sel}" class="${d===today?'today':''}">${DAYS[d]}</button>`).join('');
+}
+function week(){
+ document.getElementById('week').innerHTML=ORDER.map(d=>`<tr class="${d===today?'today':''}"><td><b>${DAYS[d]}</b></td><td>${A[d]?esc(A[d]):'راحة'}</td><td class="${B[d]==='دراسة الأسانيد'?'hard':''}">${esc(B[d])}</td></tr>`).join('');
+}
+function course(){
+ let k=0,nx=-1;for(let i=0;i<28;i++)if(!les[i]){nx=i;break}
+ document.getElementById('weeks').innerHTML=LES.map((w,wi)=>`<div class="week"><h3>الأسبوع ${wi+1}: ${w[0]}</h3><p>${w[1]}</p>${w[2].map(t=>{const i=k++;return `<label class="les${les[i]?' done':''}${i===nx?' next':''}"><input type="checkbox" class="chk" data-l="${i}" ${les[i]?'checked':''}><span class="n">${i+1}</span><span>${esc(t)}${i===nx?' ← التالي':''}</span></label>`}).join('')}</div>`).join('');
+ document.getElementById('cLes').textContent=Object.values(les).filter(Boolean).length+'/28';
+}
+function countdown(){
+ const d=new Date(),j=new Date(d.getFullYear()+(d.getMonth()===0?0:1),0,1);
+ document.getElementById('cDays').textContent=d.getMonth()===0?'الآن':Math.ceil((j-d)/864e5);
+}
+function all(){ribbon();list();days()}
+document.getElementById('days').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sel=+b.dataset.d;all()});
+document.getElementById('list').addEventListener('change',e=>{const id=e.target.dataset.id;if(!id)return;done[id]=e.target.checked;save(weekKey(),done);list()});
+document.getElementById('weeks').addEventListener('change',e=>{const i=e.target.dataset.l;if(i==null)return;les[i]=e.target.checked;save('lessons',les);course()});
+document.getElementById('reset').addEventListener('click',()=>{done={};save(weekKey(),done);list()});
+if(sel!==today){}
+week();course();countdown();all();
+const tmr=setInterval(()=>{ribbon();list()},60000);
+}
+</script>
