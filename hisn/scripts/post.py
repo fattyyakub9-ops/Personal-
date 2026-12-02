@@ -169,6 +169,11 @@ STYLES = {
         label=BLUE, title=NAVY, arabic=NAVY, meaning=MUTED, accent=BLUE,
         rule=SKY, pill=NAVY, pill_text=(255, 255, 255), ref=MUTED,
         ring=(255, 255, 255)),
+    "royal": dict(  # royal blue, geometric pattern, gold mihrab arch
+        label=(222, 190, 120), title=(250, 246, 236), arabic=(255, 253, 246),
+        meaning=(210, 224, 242), accent=(212, 178, 106), rule=(212, 178, 106),
+        pill=(212, 178, 106), pill_text=(14, 44, 92), ref=(184, 202, 228),
+        ring=(212, 178, 106)),
     "serene": dict(  # night's gold ornaments, in light blue, on a card
         label=(176, 136, 62), title=NAVY, arabic=NAVY, meaning=(52, 72, 98),
         accent=(196, 158, 84), rule=(196, 158, 84), pill=(196, 158, 84),
@@ -196,6 +201,43 @@ def frame(dr, m, color, bg):
         diamond(dr, x, y, 10, color)
 
 
+ROYAL_GOLD = (212, 178, 106)
+
+
+def star8(dr, x, y, r, fill=None, outline=None, width=1):
+    """Eight-pointed star (two overlapping squares), a classic Islamic motif."""
+    import math
+    for rot in (0, 45):
+        pts = [(x + r * math.cos(math.radians(a + rot)), y + r * math.sin(math.radians(a + rot)))
+               for a in (0, 90, 180, 270)]
+        dr.polygon(pts, fill=fill, outline=outline, width=width)
+
+
+def geometric(img, step=96, alpha=15):
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(layer)
+    for gy in range(-step, H + step, step):
+        for gx in range(-step, W + step, step):
+            off = step / 2 if (gy // step) % 2 else 0
+            star8(ld, gx + off, gy, step * 0.36, outline=(255, 255, 255, alpha), width=2)
+            ld.ellipse((gx + off - 4, gy - 4, gx + off + 4, gy + 4), fill=(255, 255, 255, alpha))
+    img.paste(layer, (0, 0), layer)
+
+
+def arch_points(L, R, top, bottom):
+    """Pointed (mihrab) arch outline as a polygon."""
+    cx, spring = (L + R) / 2, top + (R - L) * 0.34
+
+    def bez(p0, p1, p2, p3, n=40):
+        return [((1 - t) ** 3 * p0[0] + 3 * (1 - t) ** 2 * t * p1[0] + 3 * (1 - t) * t ** 2 * p2[0] + t ** 3 * p3[0],
+                 (1 - t) ** 3 * p0[1] + 3 * (1 - t) ** 2 * t * p1[1] + 3 * (1 - t) * t ** 2 * p2[1] + t ** 3 * p3[1])
+                for t in (i / n for i in range(n + 1))]
+    h = spring - top
+    left = bez((L, spring), (L, spring - h * 0.62), (cx - (cx - L) * 0.32, top + h * 0.22), (cx, top))
+    right = [(2 * cx - x, y) for x, y in reversed(left)]
+    return [(L, bottom)] + left + right + [(R, bottom)], spring
+
+
 def background(style, icon):
     """Return (image, top_y_for_logo, side_margin, bottom_margin)."""
     if style == "night":
@@ -203,6 +245,30 @@ def background(style, icon):
         blobs(img, ((540, 620, 520, (34, 64, 104), 200), (540, 640, 260, (92, 78, 52), 60)))
         frame(ImageDraw.Draw(img), 42, STYLES[style]["accent"], (16, 30, 54))
         return img, 90, 42, 42
+    if style == "royal":
+        img = Image.new("RGB", (W, H), (12, 42, 88))
+        top, bot = (16, 56, 112), (8, 32, 70)
+        grad = Image.new("RGB", (1, H))
+        for yy in range(H):
+            t = yy / H
+            grad.putpixel((0, yy), tuple(int(top[i] + (bot[i] - top[i]) * t) for i in range(3)))
+        img = grad.resize((W, H))
+        blobs(img, ((540, 700, 560, (38, 94, 166), 170), (540, 700, 260, (70, 120, 180), 70)))
+        geometric(img)
+        # vignette
+        vig = Image.new("L", (W, H), 0)
+        ImageDraw.Draw(vig).rectangle((0, 0, W, H), fill=120)
+        ImageDraw.Draw(vig).ellipse((-120, -60, W + 120, H + 60), fill=0)
+        img.paste((6, 22, 52), (0, 0), vig.filter(ImageFilter.GaussianBlur(120)))
+        dr = ImageDraw.Draw(img)
+        m, g = 40, ROYAL_GOLD
+        dr.rectangle((m, m, W - m, H - m), outline=g, width=3)
+        dr.rectangle((m + 10, m + 10, W - m - 10, H - m - 10), outline=g, width=1)
+        for x, y in ((m, m), (W - m, m), (m, H - m), (W - m, H - m)):
+            star8(dr, x, y, 22, fill=(10, 36, 78))
+            star8(dr, x, y, 18, fill=g)
+            star8(dr, x, y, 8, fill=(10, 36, 78))
+        return img, 82, m, m
     if style == "serene":
         img = Image.new("RGB", (W, H), (126, 178, 224))
         blobs(img, (
@@ -292,12 +358,35 @@ def build_image(d, path, style="classic"):
         y += lh
     if style == "minimal":
         y = max(y, 470) + 50
+    elif style == "royal":
+        y += 16
     else:
         y += 22
         divider(dr, cx, y, 150, c["accent"])
         y += 40
 
     foot_top = H - mb - 150
+
+    if style == "royal":
+        L, R = 108, W - 108
+        pts, spring = arch_points(L, R, y, foot_top - 6)
+        glow = Image.new("L", (W, H), 0)
+        ImageDraw.Draw(glow).polygon(pts, fill=150)
+        img.paste((212, 178, 106), (0, 0), glow.filter(ImageFilter.GaussianBlur(26)).point(lambda v: v // 5))
+        shade = Image.new("L", (W, H), 0)
+        ImageDraw.Draw(shade).polygon(pts, fill=215)
+        niche = Image.new("RGB", (W, H), (8, 30, 68))
+        blobs(niche, ((540, 760, 420, (22, 62, 122), 200),))
+        img.paste(niche, (0, 0), shade)
+        dr = ImageDraw.Draw(img)
+        dr.polygon(pts, outline=ROYAL_GOLD, width=3)
+        inset, _ = arch_points(L + 14, R - 14, y + 20, foot_top - 20)
+        dr.line(inset + [inset[0]], fill=ROYAL_GOLD, width=1)
+        star8(dr, W / 2, y + 66, 15, fill=ROYAL_GOLD)
+        star8(dr, W / 2, y + 66, 6, fill=(10, 36, 80))
+        y = y + (R - L) * 0.22
+        inner = R - L - 110
+        foot_top -= 10
 
     # Arabic + English meaning share the middle space (Arabic gets more)
     avail = foot_top - y - 40
