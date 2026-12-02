@@ -169,6 +169,10 @@ STYLES = {
         label=BLUE, title=NAVY, arabic=NAVY, meaning=MUTED, accent=BLUE,
         rule=SKY, pill=NAVY, pill_text=(255, 255, 255), ref=MUTED,
         ring=(255, 255, 255)),
+    "serene": dict(  # night's gold ornaments, in light blue, on a card
+        label=(176, 136, 62), title=NAVY, arabic=NAVY, meaning=(52, 72, 98),
+        accent=(196, 158, 84), rule=(196, 158, 84), pill=(196, 158, 84),
+        pill_text=(255, 255, 255), ref=(70, 94, 124), ring=(196, 158, 84)),
     "minimal": dict(  # clean white, blue header band, no frame
         label=(220, 234, 248), title=(255, 255, 255), arabic=NAVY, meaning=MUTED,
         accent=BLUE, rule=BLUE, pill=(232, 241, 250), pill_text=NAVY, ref=MUTED,
@@ -199,6 +203,29 @@ def background(style, icon):
         blobs(img, ((540, 620, 520, (34, 64, 104), 200), (540, 640, 260, (92, 78, 52), 60)))
         frame(ImageDraw.Draw(img), 42, STYLES[style]["accent"], (16, 30, 54))
         return img, 90, 42, 42
+    if style == "serene":
+        img = Image.new("RGB", (W, H), (126, 178, 224))
+        blobs(img, (
+            (100, 100, 460, (78, 140, 204), 210), (1000, 1250, 480, (74, 132, 198), 210),
+            (980, 120, 360, (176, 214, 242), 200), (80, 1250, 380, (184, 220, 244), 200),
+        ))
+        m = 62
+        shadow = Image.new("L", (W, H), 0)
+        ImageDraw.Draw(shadow).rounded_rectangle((m, m + 12, W - m, H - m + 12), 44, fill=110)
+        img.paste((20, 50, 90), (0, 0), shadow.filter(ImageFilter.GaussianBlur(22)))
+        card = Image.new("L", (W, H), 0)
+        ImageDraw.Draw(card).rounded_rectangle((m, m, W - m, H - m), 44, fill=255)
+        face = Image.new("RGB", (W, H), (232, 243, 252))
+        blobs(face, ((540, 640, 520, (246, 250, 254), 230), (540, 660, 240, (250, 240, 214), 110)))
+        img.paste(face, (0, 0), card)
+        dr = ImageDraw.Draw(img)
+        g, f = 24, (196, 158, 84)
+        dr.rounded_rectangle((m + g, m + g, W - m - g, H - m - g), 26, outline=f, width=3)
+        dr.rounded_rectangle((m + g + 11, m + g + 11, W - m - g - 11, H - m - g - 11), 18, outline=f, width=1)
+        for x, y in ((W / 2, m + g), (W / 2, H - m - g)):
+            diamond(dr, x, y, 14, (232, 243, 252))
+            diamond(dr, x, y, 10, f)
+        return img, 116, m + g, m + g
     if style == "card":
         img = Image.new("RGB", (W, H), (120, 172, 220))
         blobs(img, (
