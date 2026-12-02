@@ -1,0 +1,39 @@
+name: Hisn al-Muslim draft
+
+on:
+  schedule:
+    # 05:00 and 06:00 UTC: one of them is 08:00 Cairo in both summer and winter time.
+    # The script itself checks the Cairo hour and the every-two-days rule.
+    - cron: "0 5,6 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Send the next supplication now"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency: hisn-draft
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get install -y libraqm0 && pip install "pillow==11.3.0"
+      - name: Build and send draft
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python hisn/scripts/post.py ${{ github.event.inputs.force == 'true' && '--force' || '' }}
+      - name: Save progress
+        run: |
+          git config user.name "hisn-bot"
+          git config user.email "hisn-bot@users.noreply.github.com"
+          git add hisn/state.json
+          git diff --cached --quiet || (git commit -m "hisn: progress update" && git push)
