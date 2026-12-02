@@ -9,4 +9,5 @@
 - `scripts/post.py`: يصمم الصورة ويرسل المسودة.
 - إرسال يدوي: Actions → Hisn al-Muslim draft → Run workflow.
 
-الخط: Amiri (رخصة OFL، انظر `fonts/OFL.txt`).
+الخطوط: Amiri و Cormorant Garamond (رخصة OFL، انظر ملفات `fonts/OFL-*.txt`).
+- الأحاديث التي تحتاج مراجعة لها حقل `review` في `duas.json`، ويرسل البوت تنبيهاً بها مع المسودة.
