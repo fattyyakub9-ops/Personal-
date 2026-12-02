@@ -185,6 +185,15 @@ STYLES = {
 }
 
 
+# the "night" layout in different blues: style -> (edge colour, centre glow)
+NIGHT_BLUES = {
+    "night": ((16, 30, 54), (34, 64, 104)),
+    "blue1": ((14, 48, 104), (40, 96, 170)),    # royal blue
+    "blue2": ((10, 38, 82), (26, 78, 150)),     # sapphire
+    "blue3": ((20, 62, 110), (52, 112, 168)),   # ocean blue
+}
+
+
 def blobs(img, spec):
     for (bx, by, br, col, a) in spec:
         layer = Image.new("RGB", (W, H), col)
@@ -240,10 +249,11 @@ def arch_points(L, R, top, bottom):
 
 def background(style, icon):
     """Return (image, top_y_for_logo, side_margin, bottom_margin)."""
-    if style == "night":
-        img = Image.new("RGB", (W, H), (16, 30, 54))
-        blobs(img, ((540, 620, 520, (34, 64, 104), 200), (540, 640, 260, (92, 78, 52), 60)))
-        frame(ImageDraw.Draw(img), 42, STYLES[style]["accent"], (16, 30, 54))
+    if style in NIGHT_BLUES:
+        base, glow = NIGHT_BLUES[style]
+        img = Image.new("RGB", (W, H), base)
+        blobs(img, ((540, 620, 560, glow, 210), (540, 640, 260, (92, 78, 52), 45)))
+        frame(ImageDraw.Draw(img), 42, STYLES["night"]["accent"], base)
         return img, 90, 42, 42
     if style == "royal":
         img = Image.new("RGB", (W, H), (12, 42, 88))
@@ -330,7 +340,7 @@ def background(style, icon):
 
 
 def build_image(d, path, style="classic"):
-    c = STYLES[style]
+    c = STYLES["night"] if style in NIGHT_BLUES else STYLES[style]
     icon = Image.open(ICON).convert("RGB")
     img, ly, m, mb = background(style, icon)
     dr = ImageDraw.Draw(img)
