@@ -197,6 +197,9 @@ def main():
     state = json.loads(STATE.read_text(encoding="utf-8"))
     now = datetime.now(TZ)
 
+    test = "--test" in args
+    if test:
+        args.add("--force")
     if "--force" not in args and "--preview" not in args:
         last = state.get("last_sent")
         if now.hour < SEND_HOUR:
@@ -228,6 +231,9 @@ def main():
         return
 
     left = len(pending) - 1
+    if test:
+        tg("sendMessage", {"chat_id": chat, "text":
+           "✅ السلام عليكم! البوت يعمل.\nهذه مسودة تجريبية فقط، ولن تُحسب في الجدول."})
     tg("sendPhoto", {"chat_id": chat, "caption":
        f"📝 مسودة اليوم — {d['title']}\nراجعها ثم انشرها في قناة الواتساب.\n"
        f"(المتبقي بعدها: {left})"}, {"photo": img})
@@ -236,6 +242,9 @@ def main():
         tg("sendMessage", {"chat_id": chat, "text":
            f"🔔 بقي {left} أدعية مُجهّزة فقط. افتح Claude ليُجهّز الدفعة التالية."})
 
+    if test:
+        print("Test sent; progress not changed.")
+        return
     state["next_id"] = d["id"] + 1
     state["last_sent"] = now.date().isoformat()
     STATE.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
