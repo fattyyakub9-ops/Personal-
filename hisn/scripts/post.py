@@ -60,7 +60,7 @@ def build_text(d):
         out.pop()
     out += ["", f"📚 Reference: Hisn al-Muslim, {d['page']}."]
     if d.get("grade_short"):  # owner-verified grading, quoted in full
-        out += [f"📖 Narrated by {d['source']}.", f"⚖️ Grade: {d['grade']}."]
+        out += [f"📖 Narrated by {d['source']}.", f"⚖️ {d['grade']}."]
     elif d.get("source") or d.get("grade"):
         g = f"⚖️ Narrated by {d['source']}" if d.get("source") else "⚖️"
         if d.get("grade"):
@@ -518,7 +518,7 @@ def build_serene_pro(d, path):
     B.divider(dr, cx, y, 150, G, face_col)
     y += 48
 
-    foot_top = y1 - (226 if d.get("grade_short") else 196)
+    foot_top = y1 - (250 if d.get("grade_short") else 196)
     inner = W - 2 * 150
     avail = foot_top - y - 24
     fa, al, alh = fit(dr, d["arabic"], "Amiri-Bold.ttf", inner + 20, avail * 0.54, 68, 34, 1.85)
@@ -559,8 +559,10 @@ def build_serene_pro(d, path):
     spaced(dr, (cx, fy + 74), f"HISN AL-MUSLIM  ·  {d['page'].upper()}",
            font("Cormorant.ttf", 24, "Bold"), (80, 98, 124), 3)
     if d.get("grade_short"):
-        fg = font("Cormorant-Italic.ttf", 26, "SemiBold Italic")
-        dr.text((cx, fy + 112), d["grade_short"], font=fg, fill=GD, anchor="ma", features=["lnum"])
+        fg, gl, glh = fit(dr, d["grade_short"], "Cormorant-Italic.ttf", W - 2 * (m + g) - 150, 70,
+                          25, 20, 1.2, "SemiBold Italic")
+        for i, line in enumerate(gl):
+            dr.text((cx, fy + 118 + i * glh), line, font=fg, fill=GD, anchor="ma", features=["lnum"])
     img.save(path, quality=95)
 
 
