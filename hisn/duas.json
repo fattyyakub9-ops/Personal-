@@ -16,9 +16,9 @@
     "count": "4 times",
     "page": "p. 36",
     "source": "Abu Dawud (5069)",
-    "grade": "Weak (ḍa‘īf) according to al-Albānī; Ibn Bāz graded its chain ḥasan",
-    "review": "ضعّفه الألباني (ضعيف أبي داود 5069)، وحسّن إسناده ابن باز.",
-    "weak": true
+    "grade": "Scholars differ: an-Nawawī did not weaken it (al-Adhkār) and Ibn Bāz graded its chain ḥasan, while al-Albānī graded it weak",
+    "review": "راجعته أنت: لم يضعّفه النووي في الأذكار، وحسّن إسناده ابن باز، وضعّفه الألباني.",
+    "weak": false
   },
   {
     "id": 2,
