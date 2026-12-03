@@ -45,8 +45,7 @@ PAPER = (251, 249, 244)
 
 # ---------------------------------------------------------------- text post
 def build_text(d):
-    out = [f"### ✍️ {d['chapter_no']}. {d['chapter']}", "", f"📌 {d['title']}", "",
-           "Arabic:", ""]
+    out = [f"### ✍️ {d['chapter_no']}. {d['chapter']}", "", "📌 Arabic:", ""]
     out += [f"«{part}»." for part in d["arabic"].split("\n")]
     out += ["", "Transliteration:", "", f"“{d['transliteration']}”", "",
             "Meaning:", "", f"“{d['meaning']}”"]
@@ -502,19 +501,16 @@ def build_serene_pro(d, path):
     ImageDraw.Draw(mk).ellipse((0, 0, ls * 4, ls * 4), fill=255)
     img.paste(logo, (int(cx - ls / 2), ly), mk.resize((ls, ls), Image.LANCZOS))
 
-    # label flanked by stars, title, rosette divider
+    # heading: chapter number and name (as in the channel's posts)
     y = ly + ls + 40
-    lab = f"{d['chapter_no']}. {d['chapter'].upper()}"
-    fl = font("Cormorant.ttf", 25, "Bold")
-    tw = sum(dr.textlength(ch, font=fl) for ch in lab) + 3.2 * (len(lab) - 1)
-    spaced(dr, (cx, y), lab, fl, GD, 3.2)
-    for sxx in (-1, 1):
-        B.star8(dr, cx + sxx * (tw / 2 + 26), y + 13, 7, fill=G)
-    y += 44
-    ft, tl, lh = fit(dr, d["title"].replace(" " + SAW, "\u00a0" + SAW), "Cormorant.ttf",
-                     W - 300, 120, 54, 38, 1.12, "Bold")
-    for line in tl:
-        mixed(dr, cx, y, line, ft, NAV)
+    head = f"{d['chapter_no']}. {d['chapter']}"
+    ft, tl, lh = fit(dr, head, "Cormorant.ttf", W - 330, 58, 50, 30, 1.12, "Bold")
+    for i, line in enumerate(tl):
+        dr.text((cx, y), line, font=ft, fill=NAV, anchor="ma", features=["lnum"])
+        if i == len(tl) - 1:
+            lw_ = dr.textlength(line, font=ft, features=["lnum"])
+            for sxx in (-1, 1):
+                B.star8(dr, cx + sxx * (lw_ / 2 + 28), y + ft.size * 0.55, 7, fill=G)
         y += lh
     y += 26
     B.divider(dr, cx, y, 150, G, face_col)
@@ -548,7 +544,7 @@ def build_serene_pro(d, path):
            "Evening" if ("evening" in ws and "morning" not in ws) else "Morning & Evening"
     pill = f"{d['count']}  ·  {when}" if d.get("count") else when
     fp = font("Cormorant.ttf", 32, "Bold")
-    pw = dr.textlength(pill, font=fp) + 84
+    pw = dr.textlength(pill, font=fp, features=["lnum"]) + 84
     pg = Image.new("RGB", (int(pw), 56))
     for yy in range(56):
         t = yy / 55
@@ -557,7 +553,7 @@ def build_serene_pro(d, path):
     ImageDraw.Draw(pm).rounded_rectangle((0, 0, pg.width - 1, 55), 28, fill=255)
     img.paste(pg, (int(cx - pw / 2), int(fy)), pm)
     dr.rounded_rectangle((cx - pw / 2 + 4, fy + 4, cx + pw / 2 - 4, fy + 52), 24, outline=(250, 236, 200), width=1)
-    dr.text((cx, fy + 29), pill, font=fp, fill=(255, 255, 255), anchor="mm")
+    dr.text((cx, fy + 29), pill, font=fp, fill=(255, 255, 255), anchor="mm", features=["lnum"])
     spaced(dr, (cx, fy + 74), f"HISN AL-MUSLIM  ·  {d['page'].upper()}",
            font("Cormorant.ttf", 24, "Bold"), (80, 98, 124), 3)
     img.save(path, quality=95)
@@ -742,7 +738,7 @@ def main():
     if test:
         tg("sendMessage", {"chat_id": chat, "text":
            "🧪 مسودة تجريبية فقط، ولن تُحسب في الجدول."})
-    head = f"📝 مسودة اليوم — {d['title']}\nراجعها ثم انشرها في قناة الواتساب.\n(المتبقي بعدها: {left})"
+    head = f"📝 مسودة اليوم — الذكر رقم {d['id']} من {len(duas)}\nراجعها ثم انشرها في قناة الواتساب.\n(المتبقي بعدها: {left})"
     tg("sendPhoto", {"chat_id": chat, "caption": head}, {"photo": img})
     tg("sendMessage", {"chat_id": chat, "text": text, "disable_web_page_preview": "true"})
     if d.get("review"):
