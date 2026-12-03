@@ -446,7 +446,8 @@ def build_emerald(d, path):
     img.save(path, quality=95)
 
 
-def build_serene_pro(d, path):
+def build_serene_pro(d, path, highlight=None, credit=None):
+    """highlight: set of Arabic word indexes to shade (for the recitation video)."""
     """Refined light-blue card: the owner's chosen look, polished."""
     import brand as B
     G, GL, GD = (194, 156, 82), (226, 196, 132), (160, 124, 58)
@@ -535,8 +536,28 @@ def build_serene_pro(d, path):
     fm, ml, mlh = fit(dr, f"“{meaning}”", "Cormorant-Italic.ttf", inner + 40, me_h - 10, 42, 24, 1.3, "SemiBold Italic", no_widow=True)
     block = len(al) * alh + 70 + len(ml) * mlh
     y += max(0, (avail - block) / 2)
+    widx = 0
+    space = dr.textlength(" ", font=fa, direction="rtl")
     for line in al:
+        words = line.split(" ")
+        if highlight:
+            # words run right-to-left from the right edge of the centred line
+            xr = cx + dr.textlength(line, font=fa, direction="rtl") / 2
+            boxes = []
+            for k, w in enumerate(words):
+                ww = dr.textlength(w, font=fa, direction="rtl")
+                if widx + k in highlight:
+                    boxes.append((xr - ww, xr))
+                xr -= ww + space
+            if boxes:
+                x0b, x1b = min(b[0] for b in boxes), max(b[1] for b in boxes)
+                hl = Image.new("L", (W, H), 0)
+                ImageDraw.Draw(hl).rounded_rectangle(
+                    (x0b - 14, y + fa.size * 0.12, x1b + 14, y + fa.size * 1.5), 18, fill=255)
+                img.paste((252, 232, 178), (0, 0), hl.filter(ImageFilter.GaussianBlur(3)))
+                dr = ImageDraw.Draw(img)
         dr.text((cx, y), line, font=fa, fill=NAV, anchor="ma", direction="rtl")
+        widx += len(words)
         y += alh
     y += 20
     dr.line((cx - 70, y + 12, cx - 16, y + 12), fill=G, width=2)
@@ -566,6 +587,9 @@ def build_serene_pro(d, path):
     dr.text((cx, fy + 29), pill, font=fp, fill=(255, 255, 255), anchor="mm", features=["lnum"])
     spaced(dr, (cx, fy + 74), f"HISN AL-MUSLIM  ·  {d['page'].upper()}",
            font("Cormorant.ttf", 24, "Bold"), (80, 98, 124), 3)
+    if credit:
+        fc = font("Cormorant-Italic.ttf", 27, "SemiBold Italic")
+        dr.text((cx, foot_top - 6), credit, font=fc, fill=GD, anchor="ma")
     if d.get("grade_short"):
         fg, gl, glh = fit(dr, d["grade_short"], "Cormorant-Italic.ttf", W - 2 * (m + g) - 150, 70,
                           25, 20, 1.2, "SemiBold Italic")
