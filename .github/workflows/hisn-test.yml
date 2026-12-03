@@ -15,9 +15,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: sudo apt-get install -y libraqm0 && pip install "pillow==11.3.0"
-      - name: Send a test draft (does not change progress)
+      - name: Send a test message (does not change progress)
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python hisn/scripts/post.py --test
-# trigger: 10
+        run: python hisn/scripts/post.py --remind
+# trigger: 11
