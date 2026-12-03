@@ -35,7 +35,7 @@ def main(dua_id, audio, seg_file, out, credit="Recited by Shaykh Muḥammad Saʿ
         for i, sg in enumerate(segs, 1):
             if t >= sg["start"] - 0.08:
                 cur = i
-        if segs and t > segs[-1]["end"] + 0.6:
+        if segs and t > segs[-1]["end"] + 0.3:
             cur = 0
         return cur
 
