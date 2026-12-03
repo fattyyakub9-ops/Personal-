@@ -47,8 +47,16 @@ PAPER = (251, 249, 244)
 def build_text(d):
     out = [f"*✍️ {d['chapter_no']}. {d['chapter']}*", "", "📌 *Arabic:*", ""]
     out += [f"«{part}»." for part in d["arabic"].split("\n")]
-    out += ["", "*Transliteration:*", "", f"“{d['transliteration']}”", "",
-            "*Meaning:*", "", f"“{d['meaning']}”"]
+    if d.get("quran"):
+        # Quranic verses: Arabic only, no transliteration; meaning from the
+        # King Fahd Complex English translation, never paraphrased.
+        if d.get("meaning_source") != "King Fahd Complex":
+            raise ValueError(f"dua {d['id']}: Quran meaning must come from the King Fahd Complex translation")
+        out += ["", "*Meaning:*", "", f"“{d['meaning']}”",
+                "_(Translation of the meanings: King Fahd Complex for the Printing of the Holy Qur’an)_"]
+    else:
+        out += ["", "*Transliteration:*", "", f"“{d['transliteration']}”", "",
+                "*Meaning:*", "", f"“{d['meaning']}”"]
     if d.get("note"):
         out += ["", f"📝 {d['note']}"]
     if d.get("virtue"):
