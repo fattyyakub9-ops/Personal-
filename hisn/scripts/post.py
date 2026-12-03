@@ -100,10 +100,12 @@ def wrap(draw, text, f, width):
     return lines
 
 
-def fit(draw, text, name, width, max_h, start, minimum, spacing, variation=None):
+def fit(draw, text, name, width, max_h, start, minimum, spacing, variation=None, no_widow=False):
     for size in range(start, minimum - 1, -2):
         f = font(name, size, variation)
         lines = wrap(draw, text, f, width)
+        if no_widow and len(lines) > 1 and len(lines[-1].split()) < 3:
+            continue  # avoid one or two words left alone on the last line
         if len(lines) * size * spacing <= max_h:
             return f, lines, size * spacing
     f = font(name, minimum, variation)
@@ -439,7 +441,7 @@ def build_serene_pro(d, path):
     """Refined light-blue card: the owner's chosen look, polished."""
     import brand as B
     G, GL, GD = (194, 156, 82), (226, 196, 132), (160, 124, 58)
-    NAV, TXT = (20, 40, 70), (54, 72, 98)
+    NAV, TXT = (20, 40, 70), (34, 52, 80)
     var = d["id"] % 3
 
     # diagonal blue gradient background
@@ -503,14 +505,14 @@ def build_serene_pro(d, path):
     # label flanked by stars, title, rosette divider
     y = ly + ls + 40
     lab = f"{d['chapter'].upper()}"
-    fl = font("Cormorant.ttf", 23, "Bold")
+    fl = font("Cormorant.ttf", 25, "Bold")
     tw = sum(dr.textlength(ch, font=fl) for ch in lab) + 3.2 * (len(lab) - 1)
     spaced(dr, (cx, y), lab, fl, GD, 3.2)
     for sxx in (-1, 1):
         B.star8(dr, cx + sxx * (tw / 2 + 26), y + 13, 7, fill=G)
     y += 44
     ft, tl, lh = fit(dr, d["title"].replace(" " + SAW, "\u00a0" + SAW), "Cormorant.ttf",
-                     W - 330, 116, 50, 36, 1.12, "Bold")
+                     W - 300, 120, 54, 38, 1.12, "Bold")
     for line in tl:
         mixed(dr, cx, y, line, ft, NAV)
         y += lh
@@ -521,10 +523,10 @@ def build_serene_pro(d, path):
     foot_top = y1 - 196
     inner = W - 2 * 150
     avail = foot_top - y - 24
-    fa, al, alh = fit(dr, d["arabic"], "Amiri-Bold.ttf", inner, avail * 0.58, 70, 30, 1.95)
+    fa, al, alh = fit(dr, d["arabic"], "Amiri-Bold.ttf", inner + 20, avail * 0.54, 68, 34, 1.85)
     meaning = d["meaning"].replace("\n\n", " ")
     me_h = avail - len(al) * alh - 70
-    fm, ml, mlh = fit(dr, f"“{meaning}”", "Cormorant-Italic.ttf", inner + 20, me_h, 31, 21, 1.36, "Medium Italic")
+    fm, ml, mlh = fit(dr, f"“{meaning}”", "Cormorant-Italic.ttf", inner + 40, me_h - 10, 42, 24, 1.3, "SemiBold Italic", no_widow=True)
     block = len(al) * alh + 70 + len(ml) * mlh
     y += max(0, (avail - block) / 2)
     for line in al:
@@ -545,7 +547,7 @@ def build_serene_pro(d, path):
     when = "Morning" if ("morning" in ws and "evening" not in ws) else \
            "Evening" if ("evening" in ws and "morning" not in ws) else "Morning & Evening"
     pill = f"{d['count']}  ·  {when}" if d.get("count") else when
-    fp = font("Cormorant.ttf", 29, "Bold")
+    fp = font("Cormorant.ttf", 32, "Bold")
     pw = dr.textlength(pill, font=fp) + 84
     pg = Image.new("RGB", (int(pw), 56))
     for yy in range(56):
@@ -557,7 +559,7 @@ def build_serene_pro(d, path):
     dr.rounded_rectangle((cx - pw / 2 + 4, fy + 4, cx + pw / 2 - 4, fy + 52), 24, outline=(250, 236, 200), width=1)
     dr.text((cx, fy + 29), pill, font=fp, fill=(255, 255, 255), anchor="mm")
     spaced(dr, (cx, fy + 74), f"HISN AL-MUSLIM  ·  {d['page'].upper()}",
-           font("Cormorant.ttf", 21, "Bold"), (92, 110, 134), 3)
+           font("Cormorant.ttf", 24, "Bold"), (80, 98, 124), 3)
     img.save(path, quality=95)
 
 
