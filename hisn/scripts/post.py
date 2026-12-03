@@ -339,7 +339,105 @@ def background(style, icon):
     return img, 90, 42, 42
 
 
+def build_emerald(d, path):
+    """The channel's brand template: ivory, emerald and gold (see brand.py)."""
+    import brand as B
+    var = d["id"] % 3  # small per-post variation in the background
+    img = Image.new("RGB", (W, H), B.IVORY)
+
+    # warm paper edges
+    edge = Image.new("L", (W, H), 255)
+    ImageDraw.Draw(edge).ellipse((-140, -100, W + 140, H + 100), fill=0)
+    img.paste(B.CREAM, (0, 0), edge.filter(ImageFilter.GaussianBlur(160)))
+
+    # geometric lattice, faded out behind the text
+    lat = B.girih((W, H), (120, 132, 108)[var], B.GOLD, 30, width=2, phase=(0, 0.5, 0.25)[var])
+    clear = Image.new("L", (W, H), 255)
+    ImageDraw.Draw(clear).rounded_rectangle((120, 330, W - 120, H - 210), 160, fill=0)
+    clear = clear.filter(ImageFilter.GaussianBlur(70))
+    lat.putalpha(Image.composite(lat.getchannel("A"), Image.new("L", (W, H), 0), clear))
+    img.paste(lat, (0, 0), lat)
+
+    dr = ImageDraw.Draw(img)
+    # emerald frame with gold rules and corner arabesques
+    m = 30
+    dr.rectangle((m, m, W - m, H - m), outline=B.EMERALD, width=16)
+    dr.rectangle((m + 24, m + 24, W - m - 24, H - m - 24), outline=B.GOLD, width=3)
+    dr.rectangle((m + 32, m + 32, W - m - 32, H - m - 32), outline=B.GOLD, width=1)
+    k = m + 24
+    for x, y, sx, sy in ((k, k, 1, 1), (W - k, k, -1, 1), (k, H - k, 1, -1), (W - k, H - k, -1, -1)):
+        B.corner(dr, x, y, sx, sy, B.GOLD, 96)
+    for x, y in ((m + 8, m + 8), (W - m - 8, m + 8), (m + 8, H - m - 8), (W - m - 8, H - m - 8)):
+        B.star8(dr, x, y, 16, fill=B.GOLD)
+        B.star8(dr, x, y, 6, fill=B.EMERALD)
+
+    cx = W / 2
+    # logo medallion
+    ls = 178
+    logo = Image.open(B.ASSETS / "logo.png").convert("RGB").resize((ls, ls), Image.LANCZOS)
+    mk = Image.new("L", (ls * 4, ls * 4), 0)
+    ImageDraw.Draw(mk).ellipse((0, 0, ls * 4, ls * 4), fill=255)
+    mk = mk.resize((ls, ls), Image.LANCZOS)
+    ly = 92
+    dr.ellipse((cx - ls / 2 - 9, ly - 9, cx + ls / 2 + 9, ly + ls + 9), fill=B.IVORY, outline=B.GOLD, width=3)
+    img.paste(logo, (int(cx - ls / 2), ly), mk)
+
+    y = ly + ls + 30
+    spaced(dr, (cx, y), f"{d['chapter_no']}  ·  {d['chapter'].upper()}",
+           font("Cormorant.ttf", 24, "Bold"), B.GOLD, 3)
+    y += 42
+    ft, tl, lh = fit(dr, d["title"].replace(" " + SAW, "\u00a0" + SAW), "Cormorant.ttf",
+                     W - 300, 120, 52, 36, 1.12, "Bold")
+    for line in tl:
+        mixed(dr, cx, y, line, ft, B.EMERALD)
+        y += lh
+    y += 24
+    B.divider(dr, cx, y, 170, B.GOLD, B.IVORY)
+    y += 44
+
+    foot_top = H - m - 196
+    inner = W - 2 * 130
+    avail = foot_top - y - 30
+    fa, al, alh = fit(dr, d["arabic"], "Amiri-Bold.ttf", inner, avail * 0.6, 74, 30, 1.8)
+    meaning = d["meaning"].replace("\n\n", " ")
+    me_h = avail - len(al) * alh - 64
+    fm, ml, mlh = fit(dr, f"“{meaning}”", "Cormorant-Italic.ttf", inner + 30, me_h,
+                      33, 22, 1.3, "Medium Italic")
+    block = len(al) * alh + 64 + len(ml) * mlh
+    y += max(0, (avail - block) / 2)
+    for line in al:
+        dr.text((cx, y), line, font=fa, fill=B.INK, anchor="ma", direction="rtl")
+        y += alh
+    y += 18
+    dr.line((cx - 60, y + 10, cx - 14, y + 10), fill=B.GOLD, width=2)
+    dr.line((cx + 14, y + 10, cx + 60, y + 10), fill=B.GOLD, width=2)
+    B.star8(dr, cx, y + 10, 7, fill=B.GOLD)
+    y += 46
+    for line in ml:
+        mixed(dr, cx, y, line, fm, B.WARM_GREY)
+        y += mlh
+
+    # footer
+    fy = foot_top + 40
+    when = "Morning & Evening"
+    ws = " ".join(d.get("when", [])).lower()
+    if "morning" in ws and "evening" not in ws:
+        when = "Morning"
+    elif "evening" in ws and "morning" not in ws:
+        when = "Evening"
+    pill = f"{d['count']}  ·  {when}" if d.get("count") else when
+    fp = font("Cormorant.ttf", 30, "Bold")
+    pw = dr.textlength(pill, font=fp) + 80
+    dr.rounded_rectangle((cx - pw / 2, fy, cx + pw / 2, fy + 56), 28, fill=B.EMERALD, outline=B.GOLD, width=2)
+    dr.text((cx, fy + 28), pill, font=fp, fill=B.GOLD_LIGHT, anchor="mm")
+    spaced(dr, (cx, fy + 80), f"HISN AL-MUSLIM  ·  {d['page'].upper()}",
+           font("Cormorant.ttf", 22, "Bold"), B.WARM_GREY, 3)
+    img.save(path, quality=95)
+
+
 def build_image(d, path, style="classic"):
+    if style == "emerald":
+        return build_emerald(d, path)
     c = STYLES["night"] if style in NIGHT_BLUES else STYLES[style]
     icon = Image.open(ICON).convert("RGB")
     img, ly, m, mb = background(style, icon)
