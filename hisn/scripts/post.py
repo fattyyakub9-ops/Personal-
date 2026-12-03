@@ -146,11 +146,11 @@ def divider(dr, cx, y, half, color):
 
 def spaced(dr, xy, text, f, fill, tracking):
     """Centered text with letter spacing."""
-    widths = [dr.textlength(c, font=f) for c in text]
+    widths = [dr.textlength(c, font=f, features=["lnum"]) for c in text]
     total = sum(widths) + tracking * (len(text) - 1)
     x = xy[0] - total / 2
     for c, w in zip(text, widths):
-        dr.text((x, xy[1]), c, font=f, fill=fill)
+        dr.text((x, xy[1]), c, font=f, fill=fill, features=["lnum"])
         x += w + tracking
 
 
@@ -504,7 +504,7 @@ def build_serene_pro(d, path):
 
     # label flanked by stars, title, rosette divider
     y = ly + ls + 40
-    lab = f"{d['chapter'].upper()}"
+    lab = f"{d['chapter_no']}. {d['chapter'].upper()}"
     fl = font("Cormorant.ttf", 25, "Bold")
     tw = sum(dr.textlength(ch, font=fl) for ch in lab) + 3.2 * (len(lab) - 1)
     spaced(dr, (cx, y), lab, fl, GD, 3.2)
