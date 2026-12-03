@@ -435,7 +435,135 @@ def build_emerald(d, path):
     img.save(path, quality=95)
 
 
+def build_serene_pro(d, path):
+    """Refined light-blue card: the owner's chosen look, polished."""
+    import brand as B
+    G, GL, GD = (194, 156, 82), (226, 196, 132), (160, 124, 58)
+    NAV, TXT = (20, 40, 70), (54, 72, 98)
+    var = d["id"] % 3
+
+    # diagonal blue gradient background
+    a, b = (64, 124, 196), (156, 200, 238)
+    grad = Image.new("RGB", (W + H, 1))
+    for i in range(W + H):
+        t = i / (W + H)
+        grad.putpixel((i, 0), tuple(int(a[k] + (b[k] - a[k]) * (1 - abs(2 * t - 1))) for k in range(3)))
+    img = Image.new("RGB", (W, H))
+    for y in range(H):
+        img.paste(grad.crop((y, 0, y + W, 1)), (0, y))
+    lat = B.girih((W, H), (118, 128, 108)[var], (255, 255, 255), 26, width=2, phase=(0, .5, .25)[var])
+    img.paste(lat, (0, 0), lat)
+
+    # card with layered soft shadow
+    m = 60
+    for blur, alpha, dy in ((40, 90, 26), (12, 60, 8)):
+        sh = Image.new("L", (W, H), 0)
+        ImageDraw.Draw(sh).rounded_rectangle((m, m + dy, W - m, H - m + dy), 46, fill=alpha)
+        img.paste((16, 44, 86), (0, 0), sh.filter(ImageFilter.GaussianBlur(blur)))
+    card = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(card).rounded_rectangle((m, m, W - m, H - m), 46, fill=255)
+    face = Image.new("RGB", (W, H), (236, 244, 252))
+    blobs(face, ((540, 700, 560, (250, 252, 255), 255), (540, 640, 250, (253, 246, 228), 120)))
+    flat = B.girih((W, H), 150, (150, 180, 214), 18, width=1, phase=0.5)
+    clear = Image.new("L", (W, H), 255)
+    ImageDraw.Draw(clear).rounded_rectangle((150, 300, W - 150, H - 240), 180, fill=0)
+    flat.putalpha(Image.composite(flat.getchannel("A"), Image.new("L", (W, H), 0), clear.filter(ImageFilter.GaussianBlur(60))))
+    face.paste(flat, (0, 0), flat)
+    img.paste(face, (0, 0), card)
+    dr = ImageDraw.Draw(img)
+
+    # gold double frame with ornaments
+    g = 24
+    x0, y0, x1, y1 = m + g, m + g, W - m - g, H - m - g
+    dr.rounded_rectangle((x0, y0, x1, y1), 26, outline=G, width=3)
+    dr.rounded_rectangle((x0 + 11, y0 + 11, x1 - 11, y1 - 11), 18, outline=GL, width=1)
+    for x, y, sx, sy in ((x0 + 11, y0 + 11, 1, 1), (x1 - 11, y0 + 11, -1, 1),
+                         (x0 + 11, y1 - 11, 1, -1), (x1 - 11, y1 - 11, -1, -1)):
+        B.corner(dr, x, y, sx, sy, GL, 70)
+    face_col = (238, 245, 252)
+    for yy in (y0, y1):
+        dr.rectangle((W / 2 - 46, yy - 4, W / 2 + 46, yy + 4), fill=face_col)
+        B.rosette(dr, W / 2, yy, 22, G, face_col)
+        for sxx in (-1, 1):
+            B.star8(dr, W / 2 + sxx * 36, yy, 5, fill=G)
+
+    cx = W / 2
+    # logo with double ring + soft shadow
+    ls, ly = 150, y0 + 52
+    sh = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(sh).ellipse((cx - ls / 2 - 10, ly - 4, cx + ls / 2 + 10, ly + ls + 16), fill=90)
+    img.paste((60, 90, 130), (0, 0), sh.filter(ImageFilter.GaussianBlur(12)))
+    dr.ellipse((cx - ls / 2 - 12, ly - 12, cx + ls / 2 + 12, ly + ls + 12), fill=(255, 255, 255), outline=G, width=3)
+    dr.ellipse((cx - ls / 2 - 5, ly - 5, cx + ls / 2 + 5, ly + ls + 5), outline=GL, width=1)
+    logo = Image.open(ICON).convert("RGB").resize((ls, ls), Image.LANCZOS)
+    mk = Image.new("L", (ls * 4, ls * 4), 0)
+    ImageDraw.Draw(mk).ellipse((0, 0, ls * 4, ls * 4), fill=255)
+    img.paste(logo, (int(cx - ls / 2), ly), mk.resize((ls, ls), Image.LANCZOS))
+
+    # label flanked by stars, title, rosette divider
+    y = ly + ls + 40
+    lab = f"{d['chapter'].upper()}"
+    fl = font("Cormorant.ttf", 23, "Bold")
+    tw = sum(dr.textlength(ch, font=fl) for ch in lab) + 3.2 * (len(lab) - 1)
+    spaced(dr, (cx, y), lab, fl, GD, 3.2)
+    for sxx in (-1, 1):
+        B.star8(dr, cx + sxx * (tw / 2 + 26), y + 13, 7, fill=G)
+    y += 44
+    ft, tl, lh = fit(dr, d["title"].replace(" " + SAW, "\u00a0" + SAW), "Cormorant.ttf",
+                     W - 330, 116, 50, 36, 1.12, "Bold")
+    for line in tl:
+        mixed(dr, cx, y, line, ft, NAV)
+        y += lh
+    y += 26
+    B.divider(dr, cx, y, 150, G, face_col)
+    y += 48
+
+    foot_top = y1 - 196
+    inner = W - 2 * 150
+    avail = foot_top - y - 24
+    fa, al, alh = fit(dr, d["arabic"], "Amiri-Bold.ttf", inner, avail * 0.58, 70, 30, 1.95)
+    meaning = d["meaning"].replace("\n\n", " ")
+    me_h = avail - len(al) * alh - 70
+    fm, ml, mlh = fit(dr, f"“{meaning}”", "Cormorant-Italic.ttf", inner + 20, me_h, 31, 21, 1.36, "Medium Italic")
+    block = len(al) * alh + 70 + len(ml) * mlh
+    y += max(0, (avail - block) / 2)
+    for line in al:
+        dr.text((cx, y), line, font=fa, fill=NAV, anchor="ma", direction="rtl")
+        y += alh
+    y += 20
+    dr.line((cx - 70, y + 12, cx - 16, y + 12), fill=G, width=2)
+    dr.line((cx + 16, y + 12, cx + 70, y + 12), fill=G, width=2)
+    B.star8(dr, cx, y + 12, 8, fill=G)
+    y += 50
+    for line in ml:
+        mixed(dr, cx, y, line, fm, TXT)
+        y += mlh
+
+    # footer: gilded label + reference
+    fy = foot_top + 40
+    ws = " ".join(d.get("when", [])).lower()
+    when = "Morning" if ("morning" in ws and "evening" not in ws) else \
+           "Evening" if ("evening" in ws and "morning" not in ws) else "Morning & Evening"
+    pill = f"{d['count']}  ·  {when}" if d.get("count") else when
+    fp = font("Cormorant.ttf", 29, "Bold")
+    pw = dr.textlength(pill, font=fp) + 84
+    pg = Image.new("RGB", (int(pw), 56))
+    for yy in range(56):
+        t = yy / 55
+        pg.paste(tuple(int(GL[k] + (GD[k] - GL[k]) * t) for k in range(3)), (0, yy, int(pw), yy + 1))
+    pm = Image.new("L", pg.size, 0)
+    ImageDraw.Draw(pm).rounded_rectangle((0, 0, pg.width - 1, 55), 28, fill=255)
+    img.paste(pg, (int(cx - pw / 2), int(fy)), pm)
+    dr.rounded_rectangle((cx - pw / 2 + 4, fy + 4, cx + pw / 2 - 4, fy + 52), 24, outline=(250, 236, 200), width=1)
+    dr.text((cx, fy + 29), pill, font=fp, fill=(255, 255, 255), anchor="mm")
+    spaced(dr, (cx, fy + 74), f"HISN AL-MUSLIM  ·  {d['page'].upper()}",
+           font("Cormorant.ttf", 21, "Bold"), (92, 110, 134), 3)
+    img.save(path, quality=95)
+
+
 def build_image(d, path, style="classic"):
+    if style == "serene_pro":
+        return build_serene_pro(d, path)
     if style == "emerald":
         return build_emerald(d, path)
     c = STYLES["night"] if style in NIGHT_BLUES else STYLES[style]
