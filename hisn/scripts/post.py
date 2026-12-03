@@ -45,16 +45,16 @@ PAPER = (251, 249, 244)
 
 # ---------------------------------------------------------------- text post
 def build_text(d):
-    out = [f"### ✍️ {d['chapter_no']}. {d['chapter']}", "", "📌 Arabic:", ""]
+    out = [f"*✍️ {d['chapter_no']}. {d['chapter']}*", "", "📌 *Arabic:*", ""]
     out += [f"«{part}»." for part in d["arabic"].split("\n")]
-    out += ["", "Transliteration:", "", f"“{d['transliteration']}”", "",
-            "Meaning:", "", f"“{d['meaning']}”"]
+    out += ["", "*Transliteration:*", "", f"“{d['transliteration']}”", "",
+            "*Meaning:*", "", f"“{d['meaning']}”"]
     if d.get("note"):
         out += ["", f"📝 {d['note']}"]
     if d.get("virtue"):
-        out += ["", "### Virtue", "", d["virtue"]]
+        out += ["", "*Virtue*", "", d["virtue"]]
     if d.get("when"):
-        out += ["", "When to recite:", ""]
+        out += ["", "*When to recite:*", ""]
         for w in d["when"]:
             out += [f"* {w}", ""]
         out.pop()
@@ -691,6 +691,29 @@ def tg(method, fields, files=None):
 
 
 # ---------------------------------------------------------------- main
+def next_due(state):
+    last = state.get("last_sent")
+    if last:
+        return date.fromordinal(date.fromisoformat(last).toordinal() + EVERY_DAYS)
+    return date.fromisoformat(state["start_date"]) if state.get("start_date") else None
+
+
+def remind_weak(state, pending, now, chat, force=False):
+    """The day before a weak hadith is due, tell the owner so they can check it."""
+    if not pending or not pending[0].get("weak"):
+        return
+    d, due = pending[0], next_due(state)
+    if not force and (due is None or (due - now.date()).days != 1 or state.get("warned_for") == d["id"]):
+        return
+    tg("sendMessage", {"chat_id": chat, "text":
+       f"⛔ تنبيه مسبق: مسودة الغد (الذكر رقم {d['id']}) في حديثه ضعف.\n"
+       f"{d.get('review', '')}\n\n"
+       "ابحث عنه اليوم، وإن ثبت ضعفه فأخبر Claude ليحذفه من القائمة."})
+    state["warned_for"] = d["id"]
+    STATE.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    print(f"Warned about dua {d['id']}.")
+
+
 def main():
     args = set(sys.argv[1:])
     test = "--test" in args
@@ -699,6 +722,13 @@ def main():
     duas = json.loads(DUAS.read_text(encoding="utf-8"))
     state = json.loads(STATE.read_text(encoding="utf-8"))
     now = datetime.now(TZ)
+
+    chat = os.environ.get("TELEGRAM_CHAT_ID")
+    pending = [d for d in duas if d["id"] >= state["next_id"]]
+    if "--remind" in args or (not manual and now.hour >= SEND_HOUR):
+        remind_weak(state, pending, now, chat, force="--remind" in args)
+        if "--remind" in args:
+            return
 
     if not manual:
         if now.hour < SEND_HOUR:
@@ -713,8 +743,6 @@ def main():
             print(f"Not due yet (last sent {last}).")
             return
 
-    pending = [d for d in duas if d["id"] >= state["next_id"]]
-    chat = os.environ.get("TELEGRAM_CHAT_ID")
     if not pending:
         print("No more prepared supplications.")
         if chat and not preview:
@@ -739,9 +767,14 @@ def main():
         tg("sendMessage", {"chat_id": chat, "text":
            "🧪 مسودة تجريبية فقط، ولن تُحسب في الجدول."})
     head = f"📝 مسودة اليوم — الذكر رقم {d['id']} من {len(duas)}\nراجعها ثم انشرها في قناة الواتساب.\n(المتبقي بعدها: {left})"
+    if d.get("weak"):
+        tg("sendMessage", {"chat_id": chat, "text":
+           "⛔ تنبيه قبل النشر: في حديث هذا الذكر ضعف.\n"
+           f"{d.get('review', '')}\n\n"
+           "لا تنشره حتى تتحقق منه (مثلاً على dorar.net)."})
     tg("sendPhoto", {"chat_id": chat, "caption": head}, {"photo": img})
     tg("sendMessage", {"chat_id": chat, "text": text, "disable_web_page_preview": "true"})
-    if d.get("review"):
+    if d.get("review") and not d.get("weak"):
         tg("sendMessage", {"chat_id": chat, "text":
            f"⚠️ للمراجعة قبل النشر (هذه الرسالة لك وحدك):\n{d['review']}"})
     if left <= 3 and not test:

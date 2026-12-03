@@ -9,12 +9,16 @@
     "meaning": "O Allah, I have entered the morning calling upon You to witness, and calling upon the bearers of Your Throne, Your angels and all of Your creation to witness, that You are Allah, there is no god worthy of worship except You, and that Muhammad is Your servant and Your Messenger.",
     "note": "In the evening, say: «اللهم إني أمسيت...» (Allāhumma innī amsaytu...) — “O Allah, I have entered the evening...”",
     "virtue": "The Prophet ﷺ said: “Whoever says it once, Allah will free a quarter of him from the Fire. Whoever says it twice, Allah will free half of him from the Fire. Whoever says it three times, Allah will free three quarters of him from the Fire. And if he says it four times, Allah will free him from the Fire.”",
-    "when": ["Four times in the morning.", "Four times in the evening."],
+    "when": [
+      "Four times in the morning.",
+      "Four times in the evening."
+    ],
     "count": "4 times",
     "page": "p. 36",
     "source": "Abu Dawud (5069)",
     "grade": "Weak (ḍa‘īf) according to al-Albānī; Ibn Bāz graded its chain ḥasan",
-    "review": "ضعّفه الألباني (ضعيف أبي داود 5069)، وحسّن إسناده ابن باز."
+    "review": "ضعّفه الألباني (ضعيف أبي داود 5069)، وحسّن إسناده ابن باز.",
+    "weak": true
   },
   {
     "id": 2,
@@ -26,12 +30,16 @@
     "meaning": "O Allah, grant me well-being in my body. O Allah, grant me well-being in my hearing. O Allah, grant me well-being in my sight. There is no god worthy of worship except You.\n\nO Allah, I seek refuge in You from the punishment of the grave. There is no god worthy of worship except You.",
     "note": "",
     "virtue": "The Companion said: “I heard the Messenger of Allah ﷺ supplicating with these words, and I love to follow his Sunnah.”",
-    "when": ["Three times each in the morning.", "Three times each in the evening."],
+    "when": [
+      "Three times each in the morning.",
+      "Three times each in the evening."
+    ],
     "count": "3 times each",
     "page": "p. 37",
     "source": "Abu Dawud (5090); Ahmad",
     "grade": "Ḥasan according to al-Albānī",
-    "review": "تأكد من الحكم: نُقل عن الألباني تحسينه (صحيح الأدب المفرد 539)."
+    "review": "تأكد من الحكم: نُقل عن الألباني تحسينه (صحيح الأدب المفرد 539).",
+    "weak": false
   },
   {
     "id": 3,
@@ -43,12 +51,16 @@
     "meaning": "Allah is sufficient for me. There is no god worthy of worship except Him. Upon Him I rely, and He is the Lord of the Mighty Throne.",
     "note": "",
     "virtue": "Allah will suffice him in whatever concerns him of the matters of this world and the Hereafter.",
-    "when": ["Seven times in the morning.", "Seven times in the evening."],
+    "when": [
+      "Seven times in the morning.",
+      "Seven times in the evening."
+    ],
     "count": "7 times",
     "page": "p. 37",
     "source": "Ibn as-Sunni (71), attributed to the Prophet ﷺ; Abu Dawud (5081), as a statement of Abu ad-Dardā’",
     "grade": "Al-Albānī graded the version attributed to the Prophet ﷺ as fabricated (mawḍū‘); the version as a statement of Abu ad-Dardā’ was graded ṣaḥīḥ in chain by Shu‘ayb and ‘Abd al-Qādir al-Arna’ūṭ",
-    "review": "المرفوع حكم عليه الألباني بالوضع (الضعيفة 5286)، والموقوف على أبي الدرداء صحح إسناده الأرناؤوط."
+    "review": "المرفوع حكم عليه الألباني بالوضع (الضعيفة 5286)، والموقوف على أبي الدرداء صحح إسناده الأرناؤوط.",
+    "weak": true
   },
   {
     "id": 4,
@@ -60,12 +72,16 @@
     "meaning": "O Allah, I ask You for well-being in this world and the Hereafter. O Allah, I ask You for pardon and well-being in my religion, my worldly affairs, my family and my wealth. O Allah, conceal my faults and calm my fears. O Allah, protect me from in front of me and behind me, from my right and my left, and from above me, and I seek refuge in Your greatness from being taken unawares from beneath me.",
     "note": "Wakī‘ (may Allah have mercy on him) said: “Being taken unawares from beneath me” means being swallowed up by the earth.",
     "virtue": "",
-    "when": ["Once in the morning.", "Once in the evening."],
+    "when": [
+      "Once in the morning.",
+      "Once in the evening."
+    ],
     "count": "Once",
     "page": "pp. 37–38",
     "source": "Abu Dawud (5074); Ibn Majah (3871)",
     "grade": "Ṣaḥīḥ according to al-Albānī",
-    "review": ""
+    "review": "",
+    "weak": false
   },
   {
     "id": 5,
@@ -77,12 +93,17 @@
     "meaning": "O Allah, Knower of the unseen and the seen, Creator of the heavens and the earth, Lord and Sovereign of all things, I bear witness that there is no god worthy of worship except You. I seek refuge in You from the evil of my own self, from the evil of Satan and his call to associate partners with You, and from bringing evil upon myself or upon any Muslim.",
     "note": "",
     "virtue": "The Prophet ﷺ taught it to Abu Bakr (may Allah be pleased with him) and said: “Say it in the morning, in the evening, and when you lie down to sleep.”",
-    "when": ["Once in the morning.", "Once in the evening.", "Once when lying down to sleep."],
+    "when": [
+      "Once in the morning.",
+      "Once in the evening.",
+      "Once when lying down to sleep."
+    ],
     "count": "Once",
     "page": "p. 38",
     "source": "At-Tirmidhi (3392); Abu Dawud (5067)",
     "grade": "Ṣaḥīḥ according to al-Albānī",
-    "review": ""
+    "review": "",
+    "weak": false
   },
   {
     "id": 6,
@@ -94,12 +115,16 @@
     "meaning": "In the name of Allah, with whose name nothing on earth or in the heaven can cause harm, and He is the All-Hearing, the All-Knowing.",
     "note": "",
     "virtue": "The Prophet ﷺ said: “Whoever says it three times in the morning and three times in the evening, nothing will harm him.”",
-    "when": ["Three times in the morning.", "Three times in the evening."],
+    "when": [
+      "Three times in the morning.",
+      "Three times in the evening."
+    ],
     "count": "3 times",
     "page": "p. 38",
     "source": "Abu Dawud (5088); At-Tirmidhi (3388)",
     "grade": "Ṣaḥīḥ according to al-Albānī",
-    "review": ""
+    "review": "",
+    "weak": false
   },
   {
     "id": 7,
@@ -111,12 +136,16 @@
     "meaning": "I am pleased with Allah as my Lord, with Islam as my religion, and with Muhammad ﷺ as my Prophet.",
     "note": "",
     "virtue": "The Prophet ﷺ said: “Whoever says it, Paradise becomes obligatory for him.”",
-    "when": ["In the morning.", "In the evening."],
+    "when": [
+      "In the morning.",
+      "In the evening."
+    ],
     "count": "",
     "page": "p. 38",
     "source": "Abu Dawud (1529)",
     "grade": "Ṣaḥīḥ according to al-Albānī",
-    "review": "ملفك لم يذكر عدد المرات، وفي حصن المسلم: 3 مرات، وفضلها هناك من حديث آخر: «كان حقاً على الله أن يرضيه يوم القيامة»، وقد ضعّفه الألباني. أما «وجبت له الجنة» التي في ملفك فصحيحة (أبو داود 1529)."
+    "review": "ملفك لم يذكر عدد المرات، وفي حصن المسلم: 3 مرات، وفضلها هناك من حديث آخر: «كان حقاً على الله أن يرضيه يوم القيامة»، وقد ضعّفه الألباني. أما «وجبت له الجنة» التي في ملفك فصحيحة (أبو داود 1529).",
+    "weak": false
   },
   {
     "id": 8,
@@ -128,12 +157,16 @@
     "meaning": "We have entered the morning, and all sovereignty belongs to Allah, Lord of the worlds. O Allah, I ask You for the good of this day: its victory, its help, its light, its blessing and its guidance. And I seek refuge in You from the evil of what is in it and the evil of what comes after it.",
     "note": "In the evening, say: «أمسينا وأمسى الملك لله رب العالمين، اللهم إني أسألك خير هذه الليلة: فتحها ونصرها...» — “We have entered the evening... O Allah, I ask You for the good of this night: its victory, its help...”",
     "virtue": "",
-    "when": ["Once in the morning.", "Once in the evening."],
+    "when": [
+      "Once in the morning.",
+      "Once in the evening."
+    ],
     "count": "Once",
     "page": "p. 39",
     "source": "Abu Dawud (5084)",
     "grade": "Weak (ḍa‘īf) according to al-Albānī; graded ḥasan by ‘Abd al-Qādir and Shu‘ayb al-Arna’ūṭ",
-    "review": "ضعّفه الألباني (ضعيف أبي داود 5084)، وحسّنه الأرناؤوط."
+    "review": "ضعّفه الألباني (ضعيف أبي داود 5084)، وحسّنه الأرناؤوط.",
+    "weak": true
   },
   {
     "id": 9,
@@ -145,12 +178,16 @@
     "meaning": "We have entered the morning upon the natural way of Islam, the word of sincere devotion, the religion of our Prophet Muhammad ﷺ, and the way of our father Ibrahim, who was upright and a Muslim, and he was not of those who associate partners with Allah.",
     "note": "In the evening, say: «أمسينا على فطرة الإسلام...» (Amsaynā ‘alā fiṭratil-Islām...)",
     "virtue": "",
-    "when": ["Once in the morning.", "Once in the evening."],
+    "when": [
+      "Once in the morning.",
+      "Once in the evening."
+    ],
     "count": "Once",
     "page": "pp. 39–40",
     "source": "Ahmad (15360)",
     "grade": "Ṣaḥīḥ according to al-Albānī",
-    "review": ""
+    "review": "",
+    "weak": false
   },
   {
     "id": 10,
@@ -162,12 +199,16 @@
     "meaning": "Glory be to Allah, and praise be to Him.",
     "note": "",
     "virtue": "The Prophet ﷺ said: “Whoever says it a hundred times in the morning and in the evening, no one will come on the Day of Resurrection with anything better than what he brings, except someone who said the same as he said or more.”",
-    "when": ["One hundred times in the morning.", "One hundred times in the evening."],
+    "when": [
+      "One hundred times in the morning.",
+      "One hundred times in the evening."
+    ],
     "count": "100 times",
     "page": "p. 40",
     "source": "Muslim (2692)",
     "grade": "Ṣaḥīḥ",
-    "review": ""
+    "review": "",
+    "weak": false
   },
   {
     "id": 11,
@@ -179,12 +220,16 @@
     "meaning": "There is no god worthy of worship except Allah alone; He has no partner. His is the dominion and His is the praise, and He is over all things competent.",
     "note": "",
     "virtue": "The Prophet ﷺ said: “Whoever says it ten times is like one who has freed a slave from the descendants of Ismā‘īl.”",
-    "when": ["Ten times.", "Or once, when feeling lazy or short of time."],
+    "when": [
+      "Ten times.",
+      "Or once, when feeling lazy or short of time."
+    ],
     "count": "10 times",
     "page": "p. 40",
     "source": "Al-Bukhari (6404); Muslim (2693); and saying it once: Abu Dawud (5077)",
     "grade": "Ṣaḥīḥ",
-    "review": ""
+    "review": "",
+    "weak": false
   },
   {
     "id": 12,
@@ -196,12 +241,15 @@
     "meaning": "Glory be to Allah and praise be to Him, as many times as the number of His creation, as much as pleases Him, as much as the weight of His Throne, and as much as the ink of His words.",
     "note": "",
     "virtue": "",
-    "when": ["Three times in the morning."],
+    "when": [
+      "Three times in the morning."
+    ],
     "count": "3 times",
     "page": "p. 41",
     "source": "Muslim (2726)",
     "grade": "Ṣaḥīḥ",
-    "review": ""
+    "review": "",
+    "weak": false
   },
   {
     "id": 13,
@@ -213,12 +261,15 @@
     "meaning": "O Allah, I ask You for beneficial knowledge, good and pure provision, and accepted deeds.",
     "note": "",
     "virtue": "",
-    "when": ["Once in the morning."],
+    "when": [
+      "Once in the morning."
+    ],
     "count": "Once",
     "page": "p. 41",
     "source": "Ibn Majah (925)",
     "grade": "Ṣaḥīḥ according to al-Albānī",
-    "review": ""
+    "review": "",
+    "weak": false
   },
   {
     "id": 14,
@@ -230,12 +281,15 @@
     "meaning": "I seek refuge in the perfect words of Allah from the evil of what He has created.",
     "note": "",
     "virtue": "",
-    "when": ["Three times in the evening."],
+    "when": [
+      "Three times in the evening."
+    ],
     "count": "3 times",
     "page": "p. 42",
     "source": "Ahmad; At-Tirmidhi (3604); its origin is in Muslim (2709)",
     "grade": "Ṣaḥīḥ according to al-Albānī",
-    "review": ""
+    "review": "",
+    "weak": false
   },
   {
     "id": 15,
@@ -247,11 +301,15 @@
     "meaning": "O Allah, send prayers and peace upon our Prophet Muhammad.",
     "note": "",
     "virtue": "",
-    "when": ["Ten times in the morning.", "Ten times in the evening."],
+    "when": [
+      "Ten times in the morning.",
+      "Ten times in the evening."
+    ],
     "count": "10 times",
     "page": "p. 42",
     "source": "At-Tabarani",
     "grade": "Scholars differ: al-Albānī first graded it ḥasan, then later weak (ḍa‘īf)",
-    "review": "حديث «من صلى عليّ حين يصبح عشراً...» حسّنه الألباني في صحيح الترغيب، ثم ضعّفه لاحقاً بسبب انقطاع في السند. تأكد من حكمه."
+    "review": "حديث «من صلى عليّ حين يصبح عشراً...» حسّنه الألباني في صحيح الترغيب، ثم ضعّفه لاحقاً بسبب انقطاع في السند. تأكد من حكمه.",
+    "weak": true
   }
 ]
