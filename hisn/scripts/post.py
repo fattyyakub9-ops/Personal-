@@ -593,7 +593,7 @@ def build_serene_pro(d, path, highlight=None, credit=None):
         fc = font("Cormorant-Italic.ttf", 27, "SemiBold Italic")
         dr.text((cx, foot_top - 6), credit, font=fc, fill=GD, anchor="ma")
     if d.get("grade_short"):
-        fg, gl, glh = fit(dr, d["grade_short"], "Cormorant-Italic.ttf", W - 2 * (m + g) - 150, 70,
+        fg, gl, glh = fit(dr, d["grade_short"], "Cormorant-Italic.ttf", W - 2 * (m + g) - 150, 78,
                           25, 20, 1.2, "SemiBold Italic")
         for i, line in enumerate(gl):
             dr.text((cx, fy + 118 + i * glh), line, font=fg, fill=GD, anchor="ma", features=["lnum"])
