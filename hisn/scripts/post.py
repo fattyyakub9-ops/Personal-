@@ -68,7 +68,9 @@ def build_text(d):
         out.pop()
     out += ["", f"📚 Reference: Hisn al-Muslim, {d['page']}."]
     if d.get("grade_short"):  # owner-verified grading, quoted in full
-        out += [f"📖 Narrated by {d['source']}.", f"⚖️ {d['grade']}."]
+        g = d["grade"] if d["grade"].endswith((".", "”", ")")) else d["grade"] + "."
+        g = g + "." if g.endswith(")") else g
+        out += [f"📖 Narrated by {d['source']}.", f"⚖️ {g}"]
     elif d.get("source") or d.get("grade"):
         g = f"⚖️ Narrated by {d['source']}" if d.get("source") else "⚖️"
         if d.get("grade"):
