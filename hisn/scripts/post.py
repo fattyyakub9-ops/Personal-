@@ -51,9 +51,11 @@ def build_text(d):
         # Quranic verses: Arabic only, no transliteration; meaning from the
         # King Fahd Complex English translation, never paraphrased.
         if d.get("meaning_source") != "King Fahd Complex":
-            raise ValueError(f"dua {d['id']}: Quran meaning must come from the King Fahd Complex translation")
-        out += ["", "*Meaning:*", "", f"“{d['meaning']}”",
-                "_(Translation of the meanings: King Fahd Complex for the Printing of the Holy Qur’an)_"]
+            # never publish a self-made Quran meaning: leave a visible gap for the owner
+            out += ["", "*Meaning:*", "", "⚠️ [ضع هنا ترجمة مجمع الملك فهد للآية]"]
+        else:
+            out += ["", "*Meaning:*", "", f"“{d['meaning']}”",
+                    "_(Translation of the meanings: King Fahd Complex for the Printing of the Holy Qur’an)_"]
     else:
         out += ["", "*Transliteration:*", "", f"“{d['transliteration']}”", "",
                 "*Meaning:*", "", f"“{d['meaning']}”"]

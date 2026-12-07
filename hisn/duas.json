@@ -48,8 +48,8 @@
     "chapter_no": 27,
     "chapter": "Morning and Evening Remembrances",
     "title": "Allah Is Sufficient for Me",
-    "arabic": "حسبيَ اللهُ لا إلهَ إلا هوَ، عليهِ توكلتُ وهو ربُّ العرشِ العظيم",
-    "transliteration": "Ḥasbiyallāhu lā ilāha illā Hū, ‘alayhi tawakkaltu wa Huwa Rabbul-‘arshil-‘aẓīm.",
+    "arabic": "حَسْبِيَ اللهُ لَا إِلَهَ إِلَّا هُوَ، عَلَيْهِ تَوَكَّلْتُ، وَهُوَ رَبُّ الْعَرْشِ الْعَظِيمِ",
+    "transliteration": "Ḥasbiyallāhu lā ilāha illā Huwa, ‘alayhi tawakkaltu, wa Huwa Rabbul-‘arshil-‘aẓīm.",
     "meaning": "Allah is sufficient for me. There is no god worthy of worship except Him. Upon Him I rely, and He is the Lord of the Mighty Throne.",
     "note": "",
     "virtue": "Allah will suffice him in whatever concerns him of the matters of this world and the Hereafter.",
@@ -59,10 +59,11 @@
     ],
     "count": "7 times",
     "page": "p. 37",
-    "source": "Ibn as-Sunni (71), attributed to the Prophet ﷺ; Abu Dawud (5081), as a statement of Abu ad-Dardā’",
-    "grade": "Al-Albānī graded the version attributed to the Prophet ﷺ as fabricated (mawḍū‘); the version as a statement of Abu ad-Dardā’ was graded ṣaḥīḥ in chain by Shu‘ayb and ‘Abd al-Qādir al-Arna’ūṭ",
-    "review": "المرفوع حكم عليه الألباني بالوضع (الضعيفة 5286)، والموقوف على أبي الدرداء صحح إسناده الأرناؤوط.",
-    "weak": true
+    "source": "Abu Dawud as a statement of Abu ad-Dardā’ (mawqūf), and Ibn as-Sunnī in ʿAmal al-Yawm wa al-Laylah as a statement of the Prophet ﷺ (marfūʿ)",
+    "grade": "Shaykh al-Arnaʾūṭ said in his taḥqīq of Zād al-Maʿād: “The narrators of Abu Dawud’s chain are trustworthy, but it contains a munkar (rejected) addition, namely: ‘(saying it) truthfully or falsely.’ The hadith is ḥasan.”",
+    "review": "",
+    "weak": false,
+    "grade_short": "Shaykh al-Arnaʾūṭ (taḥqīq of Zād al-Maʿād): “The narrators of Abu Dawud’s chain are trustworthy, but it contains a munkar addition… The hadith is ḥasan.”"
   },
   {
     "id": 4,
