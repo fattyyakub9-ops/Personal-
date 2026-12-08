@@ -1,4 +1,7 @@
 <title>دفتر الحلقة</title>
+<link rel="artifact-thumbnail" href="brand/thumb.jpg">
+<link rel="icon" href="brand/logo-512.png">
+<link rel="apple-touch-icon" href="brand/logo-512.png">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -27,7 +30,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Arabic"
 .hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,transparent,var(--gold),transparent)}
 .hrow{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .brand{display:flex;align-items:center;gap:10px}
-.logo{width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);display:grid;place-items:center}
+.logo{width:44px;height:44px;border-radius:11px;box-shadow:0 2px 8px rgba(0,0,0,.25)}
 .brand h1{font-size:20px;margin:0;line-height:1.2}
 .brand span{font-size:12px;opacity:.8}
 .today{font:inherit;font-size:13px;color:#fff;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:6px 12px;min-height:36px;cursor:pointer}
@@ -160,7 +163,7 @@ main{padding:16px}
   <svg class="pat" aria-hidden="true"><defs><pattern id="star" width="56" height="56" patternUnits="userSpaceOnUse"><g fill="none" stroke="#fff" stroke-width="1.2"><rect x="14" y="14" width="28" height="28"/><rect x="14" y="14" width="28" height="28" transform="rotate(45 28 28)"/><circle cx="28" cy="28" r="6"/><path d="M0 0L14 14M56 0L42 14M0 56L14 42M56 56L42 42"/></g></pattern></defs><rect width="100%" height="100%" fill="url(#star)"/></svg>
   <div class="hrow">
    <div class="brand">
-    <div class="logo" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-.5-6 0-8 1.5z"/><path d="M12 6v13"/></svg></div>
+    <img class="logo" src="brand/logo-512.png" alt="" width="44" height="44">
     <div><h1 class="k">دفتر الحلقة</h1><span>مركز تعليم القرآن الكريم</span></div>
    </div>
    <div style="display:flex;gap:6px"><button class="today" type="button" id="goIdeas" aria-label="ملاحظات التطوير"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="vertical-align:-3px"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z"/></svg> أفكار</button><button class="today" type="button" id="goToday">اليوم</button></div>
