@@ -163,7 +163,7 @@ main{padding:16px}
     <div class="logo" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-.5-6 0-8 1.5z"/><path d="M12 6v13"/></svg></div>
     <div><h1 class="k">دفتر الحلقة</h1><span>مركز تعليم القرآن الكريم</span></div>
    </div>
-   <button class="today" type="button" id="goToday">اليوم</button>
+   <div style="display:flex;gap:6px"><button class="today" type="button" id="goIdeas" aria-label="ملاحظات التطوير"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="vertical-align:-3px"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z"/></svg> أفكار</button><button class="today" type="button" id="goToday">اليوم</button></div>
   </div>
   <div class="dline">
    <div><h2 class="k" id="dTitle"></h2><p id="dSub"></p></div>
@@ -207,7 +207,7 @@ const nearWork=(s,dir)=>{let x=s;for(let i=0;i<7&&!isWork(x);i++)x=addDays(x,dir
 const stepWork=(s,dir)=>nearWork(addDays(s,dir),dir);
 const weekStart=s=>addDays(s,-((dt(s).getDay()+1)%7));
 const weekDays=s=>{const st=weekStart(s);return [0,1,2,3,4].map(i=>addDays(st,i))};
-const S={view:'today',day:nearWork(iso(new Date()),-1),students:[],records:[],open:null,edit:null,rmode:'week',ranchor:nearWork(iso(new Date()),-1),loaded:false,err:'',db:null};
+const S={view:'today',day:nearWork(iso(new Date()),-1),students:[],records:[],open:null,edit:null,rmode:'week',ideas:[],ranchor:nearWork(iso(new Date()),-1),loaded:false,err:'',db:null};
 const $=id=>document.getElementById(id);
 const active=()=>S.students.filter(s=>s.active!==false).sort((a,b)=>(a.start||'99').localeCompare(b.start||'99'));
 const rec=(sid,day)=>S.records.find(r=>r.studentId===sid&&r.date===day);
@@ -419,13 +419,20 @@ async function exportReport(kind,btn){
  }catch(e){msg.textContent='تعذّر تجهيز التقرير، حاول مرة أخرى.';msg.hidden=false}
  btn.disabled=false;btn.textContent=old;
 }
+function ideas(){
+ const L=S.ideas.slice().sort((a,b)=>(a.done?1:0)-(b.done?1:0)||String(b.created).localeCompare(String(a.created)));
+ return `<div class="sec"><h3 class="k">ملاحظات لتطوير التطبيق</h3><span>${L.filter(i=>!i.done).length} جديدة</span></div>
+ <article class="card"><label class="fl">اكتب أي فكرة أو مشكلة لاحظتها في الحلقة<textarea id="ideaTxt" rows="3" style="font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;resize:vertical" placeholder="مثلًا: أريد زرًا لتسجيل كل الطلاب حاضرين مرة واحدة"></textarea></label>
+ <div class="acts" style="margin-top:10px"><button type="button" class="btn primary" data-idea>${ICON.check} حفظ الفكرة</button></div></article>
+ ${L.length?L.map(i=>{const d=new Date(i.created);return `<article class="card" style="${i.done?'opacity:.6':''}"><div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start"><div><div style="white-space:pre-wrap;${i.done?'text-decoration:line-through':''}">${esc(i.text)}</div><div class="meta">${isNaN(d)?'':d.getDate()+' '+MON[d.getMonth()]}${i.reply?` · <b style="color:var(--em)">ردّ Claude:</b> ${esc(i.reply)}`:''}</div></div><button type="button" class="pill ${i.done?'p-present':'p-none'}" style="border:0;cursor:pointer;font:inherit;font-size:12px;font-weight:700" data-idone="${esc(i.id)}">${i.done?'تمت ✓':'جديدة'}</button></div></article>`}).join(''):`<p class="note">لا توجد ملاحظات بعد. كلما خطرت لك فكرة في الحلقة اكتبها هنا، ثم قل لـ Claude: «اقرأ ملاحظاتي في دفتر الحلقة».</p>`}`;
+}
 function render(){
  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===S.view));
  header();
  $('tally').hidden=S.view!=='today';
  const top=S.err?`<div class="msg bad">${ICON.warn}<div>${esc(S.err)}</div></div>`:'';
  if(!S.loaded){$('view').innerHTML=top+'<div class="empty"><b class="k">جارٍ التحميل…</b><p>لحظة من فضلك</p></div>';return}
- $('view').innerHTML=top+(S.view==='today'?today():S.view==='students'?students():report());
+ $('view').innerHTML=top+(S.view==='today'?today():S.view==='students'?students():S.view==='ideas'?ideas():report());
 }
 async function saveRec(sid,body){
  if(!S.db){S.err='الحفظ غير متاح هنا. افتح التطبيق من رابطه في Claude.';render();return false}
@@ -438,6 +445,8 @@ const go=d=>{S.day=d;S.open=null;render()};
 $('view').addEventListener('click',async e=>{
  const t=e.target.closest('button,[data-open],[data-sedit],[data-hist]');if(!t)return;
  const d=t.dataset;
+ if(d.idea!==undefined){const ta=$('ideaTxt'),v=ta.value.trim();if(!v||!S.db)return;t.disabled=true;try{await S.db.collection('ideas').add({text:v,done:false,created:new Date().toISOString()});ta.value=''}catch(err){S.err='تعذّر حفظ الفكرة، حاول مرة أخرى.';render()}t.disabled=false;return}
+ if(d.idone){const i=S.ideas.find(x=>x.id===d.idone);if(i&&S.db){try{await S.db.doc('ideas/'+i.id).update({done:!i.done})}catch(err){}}return}
  if(d.day){go(d.day);scrollTo(0,0);return}
  if(d.go){S.view=d.go;S.edit='new';render();return}
  if(d.q){t.disabled=true;await saveRec(d.sid,{status:d.q});return}
@@ -482,6 +491,7 @@ $('week').addEventListener('click',e=>{const b=e.target.closest('[data-day]');if
 $('day').addEventListener('change',e=>{if(e.target.value)go(e.target.value)});
 $('prev').addEventListener('click',()=>go(stepWork(S.day,-1)));
 $('next').addEventListener('click',()=>go(stepWork(S.day,1)));
+$('goIdeas').addEventListener('click',()=>{S.view='ideas';S.open=null;S.edit=null;render();scrollTo(0,0)});
 $('goToday').addEventListener('click',()=>go(nearWork(iso(new Date()),-1)));
 render();
 (async()=>{
@@ -492,6 +502,7 @@ render();
  const done=()=>{if(got>=2){clearTimeout(timer);S.loaded=true;if(S.err.startsWith('تعذّر الوصول'))S.err=''}render()};
  const fail=()=>{clearTimeout(timer);S.loaded=true;S.err='انقطع الاتصال بالبيانات. أعد فتح التطبيق.';render()};
  const unS=db.collection('students').onSnapshot(sn=>{S.students=sn.docs.map(x=>({id:x.id,...x.data()}));if(!a&&!sn.metadata.fromCache){a=1;got++}done()},fail);
+ const unI=db.collection('ideas').onSnapshot(sn=>{S.ideas=sn.docs.map(x=>({id:x.id,...x.data()}));if(S.view==='ideas')render()},()=>{});
  const unR=db.collection('records').where('date','>=',addDays(iso(new Date()),-120)).onSnapshot(sn=>{S.records=sn.docs.map(x=>({id:x.id,...x.data()}));if(!b&&!sn.metadata.fromCache){b=1;got++}done()},fail);
 })();
 }
