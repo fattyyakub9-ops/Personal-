@@ -52,6 +52,9 @@ table.wk{border-collapse:collapse;width:100%;font-size:14px}
 .wc{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:9px;font-weight:700;font-size:14px}
 .wc.e{color:var(--mute)}
 .wk td.cnt{font-weight:700;color:var(--mute)}.wk td.cnt.hi{color:var(--bad)}
+.rnav{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;margin-bottom:12px}.rnav b{text-align:center;font-size:15px}.rnav .btn{width:44px;padding:0}
+.rt th div{font-size:12px}.rt th span{font-size:11px;font-weight:500}.rt tr.fl td{background:var(--badsoft)}.rt td.hi{color:var(--bad);font-weight:700}
+.sm td{font-size:14px}.sm td.tm{white-space:nowrap;direction:ltr}.sm td.nt{text-align:right;font-size:12px;min-width:8em}.sm tr.tot td{font-weight:800;background:var(--emsoft)}
 .week button{font:inherit;color:#fff;background:transparent;border:1px solid transparent;border-radius:14px;padding:6px 0 8px;cursor:pointer;display:grid;justify-items:center;gap:2px}
 .week small{font-size:11px;opacity:.75}
 .week b{font-family:"Noto Kufi Arabic",sans-serif;font-size:17px;line-height:1.3}
@@ -197,7 +200,7 @@ const nearWork=(s,dir)=>{let x=s;for(let i=0;i<7&&!isWork(x);i++)x=addDays(x,dir
 const stepWork=(s,dir)=>nearWork(addDays(s,dir),dir);
 const weekStart=s=>addDays(s,-((dt(s).getDay()+1)%7));
 const weekDays=s=>{const st=weekStart(s);return [0,1,2,3,4].map(i=>addDays(st,i))};
-const S={view:'today',day:nearWork(iso(new Date()),-1),students:[],records:[],open:null,edit:null,period:30,loaded:false,err:'',db:null};
+const S={view:'today',day:nearWork(iso(new Date()),-1),students:[],records:[],open:null,edit:null,rmode:'week',ranchor:nearWork(iso(new Date()),-1),loaded:false,err:'',db:null};
 const $=id=>document.getElementById(id);
 const active=()=>S.students.filter(s=>s.active!==false).sort((a,b)=>(a.start||'99').localeCompare(b.start||'99'));
 const rec=(sid,day)=>S.records.find(r=>r.studentId===sid&&r.date===day);
@@ -268,8 +271,8 @@ function weekGrid(st){
  const mark={present:['✓','var(--ok)','var(--oksoft)'],late:['م','var(--late)','var(--latesoft)'],excused:['ع','var(--bad)','var(--badsoft)'],absent:['✗','var(--bad)','var(--badsoft)']};
  const f=dt(wd[0]),l=dt(wd[4]);
  return `<div class="sec" style="margin-top:22px"><h3 class="k">حضور هذا الأسبوع</h3><span>${f.getDate()} ${MON[f.getMonth()]} – ${l.getDate()} ${MON[l.getMonth()]}</span></div>
- <article class="card" style="padding:8px 6px"><div class="scroll"><table class="wk"><thead><tr><th>الطالب</th>${wd.map(s=>{const x=dt(s);return `<th class="${s===S.day?'cur':''}"><button type="button" data-day="${s}">${DAYN[x.getDay()]}<span>${x.getDate()}/${x.getMonth()+1}</span></button></th>`}).join('')}<th>غياب</th></tr></thead><tbody>
- ${st.map(s=>{let ab=0;return `<tr><td class="wn">${esc(s.name)}</td>${wd.map(d=>{const r=rec(s.id,d),k=r&&r.status;if(k==='absent'||k==='excused')ab++;const m=k&&mark[k];return `<td class="${d===S.day?'cur':''}">${m?`<span class="wc" style="color:${m[1]};background:${m[2]}" title="${STL[k]}${r.reason?': '+esc(r.reason):''}">${m[0]}</span>`:`<span class="wc e">${d>t?'':'·'}</span>`}</td>`}).join('')}<td class="cnt${ab>=2?' hi':''}">${ab}</td></tr>`}).join('')}
+ <article class="card" style="padding:8px 6px"><div class="scroll"><table class="wk"><thead><tr><th>#</th><th>الطالب</th>${wd.map(s=>{const x=dt(s);return `<th class="${s===S.day?'cur':''}"><button type="button" data-day="${s}">${DAYN[x.getDay()]}<span>${x.getDate()}/${x.getMonth()+1}</span></button></th>`}).join('')}<th>غياب</th></tr></thead><tbody>
+ ${st.map((s,i)=>{let ab=0;return `<tr><td class="cnt">${i+1}</td><td class="wn">${esc(s.name)}</td>${wd.map(d=>{const r=rec(s.id,d),k=r&&r.status;if(k==='absent'||k==='excused')ab++;const m=k&&mark[k];return `<td class="${d===S.day?'cur':''}">${m?`<span class="wc" style="color:${m[1]};background:${m[2]}" title="${STL[k]}${r.reason?': '+esc(r.reason):''}">${m[0]}</span>`:`<span class="wc e">${d>t?'':'·'}</span>`}</td>`}).join('')}<td class="cnt${ab>=2?' hi':''}">${ab}</td></tr>`}).join('')}
  </tbody></table></div>
  <div class="leg" style="padding:8px 8px 4px"><span style="--c:var(--ok)">✓ حاضر</span><span style="--c:var(--late)">م متأخر</span><span style="--c:var(--bad)">✗ غائب</span><span style="--c:var(--bad)">ع بعذر</span></div></article>`;
 }
@@ -295,39 +298,118 @@ function students(){
   ${cl[s.start]>1?'<span class="pill p-absent">وقت مكرر</span>':'<span class="pill p-none">تعديل</span>'}
  </div>${S.edit===s.id?studentForm(s):''}</article>`).join('')}`;
 }
-function stats(){
- const from=addDays(iso(new Date()),-S.period+1);
- return active().map(s=>{
-  const rs=S.records.filter(r=>r.studentId===s.id&&r.date>=from&&r.status);
-  const ab=rs.filter(r=>r.status==='absent').length,ex=rs.filter(r=>r.status==='excused').length,la=rs.filter(r=>r.status==='late').length,pr=rs.filter(r=>r.status==='present').length;
-  const tot=rs.length,rate=tot?Math.round((ab+ex)/tot*100):0;
-  const last=rs.filter(r=>(r.status==='absent'||r.status==='excused')&&r.reason).sort((a,b)=>b.date.localeCompare(a.date))[0];
-  return {s,pr,la,ab,ex,tot,rate,last,flag:ab>=3||(tot>=4&&rate>=40)};
- }).sort((a,b)=>b.flag-a.flag||b.rate-a.rate);
+const MK={present:['✓','#11804f','#e2f5ea'],late:['م','#a06a00','#fcf2dc'],excused:['ع','#c42634','#fce8ea'],absent:['✗','#c42634','#fce8ea']};
+function monthDays(s){const d=dt(s),y=d.getFullYear(),m=d.getMonth(),out=[];for(let i=1;i<=31;i++){const x=new Date(y,m,i,12);if(x.getMonth()!==m)break;const k=iso(x);if(isWork(k))out.push(k)}return out}
+const rangeDays=()=>S.rmode==='week'?weekDays(S.ranchor):monthDays(S.ranchor);
+function rangeTitle(){
+ const ds=rangeDays();
+ if(S.rmode==='month'){const d=dt(S.ranchor);return 'شهر '+MON[d.getMonth()]+' '+d.getFullYear()}
+ const f=dt(ds[0]),l=dt(ds[ds.length-1]);
+ return 'أسبوع '+f.getDate()+' '+MON[f.getMonth()]+' – '+l.getDate()+' '+MON[l.getMonth()]+' '+l.getFullYear();
+}
+function computeReport(){
+ const days=rangeDays(),t=iso(new Date());
+ const rows=active().map((s,i)=>{
+  const cells=days.map(d=>{const r=rec(s.id,d);return r&&r.status?r:null});
+  const rs=cells.filter(Boolean),c=k=>rs.filter(r=>r.status===k).length;
+  const pr=c('present'),la=c('late'),ab=c('absent'),ex=c('excused'),tot=rs.length,rate=tot?Math.round((ab+ex)/tot*100):0;
+  const last=rs.filter(r=>(r.status==='absent'||r.status==='excused')&&r.reason).pop();
+  return {n:i+1,s,name:s.name,time:fmtT(s.start),cells,pr,la,ab,ex,tot,rate,reason:last?last.reason:'',flag:ab>=3||(tot>=4&&rate>=40)};
+ });
+ return {title:rangeTitle(),days,rows,future:d=>d>t};
 }
 function report(){
- const st=stats();
- if(!st.length)return emptyCard('لا توجد بيانات بعد','سجّل الحضور في تبويب «الحلقة» وسيظهر التقرير هنا.');
- const fl=st.filter(x=>x.flag);
- return `<div class="chips">${[7,30,90].map(p=>`<button type="button" class="${S.period===p?'on':''}" data-per="${p}">آخر ${p} يومًا</button>`).join('')}</div>
- ${fl.length?`<div class="msg bad">${ICON.warn}<div><b>يغيب كثيرًا:</b> ${fl.map(x=>esc(x.s.name)).join('، ')}<br>يمكن إعطاء وقته لطالب آخر.</div></div>`:`<div class="msg" style="background:var(--oksoft);color:var(--ok)">${ICON.check}<div>لا يوجد طالب يغيب كثيرًا في هذه المدة.</div></div>`}
- ${st.map(x=>{const t=x.tot||1;return `<article class="card${x.flag?' st-absent':''}"><div class="rrow" data-hist="${esc(x.s.id)}" style="cursor:pointer">
-  <div><div class="nm">${esc(x.s.name)}${x.flag?'<span class="flagtag">يغيب كثيرًا</span>':''}</div><div class="meta"><span class="time">${fmtT(x.s.start)}</span>${x.last?`<span>آخر سبب: ${esc(x.last.reason)}</span>`:''}</div></div>
-  <div class="rate${x.rate>=40?' hi':''}">${x.tot?x.rate+'٪':'—'}<div style="font-size:11px;color:var(--mute);font-family:inherit;font-weight:500">غياب</div></div>
-  <div class="mini">${[['present',x.pr],['late',x.la],['excused',x.ex],['absent',x.ab]].map(([k,v])=>v?`<span style="width:${v/t*100}%;background:${C[k]}"></span>`:'').join('')}</div>
-  <div class="nums"><span>حضر <b>${x.pr+x.la}</b></span><span>غاب <b>${x.ab}</b></span><span>بعذر <b>${x.ex}</b></span><span>من <b>${x.tot}</b> حصة</span></div>
- </div>
- ${S.open==='h:'+x.s.id?`<ul class="hist">${S.records.filter(r=>r.studentId===x.s.id).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,15).map(r=>`<li><span>${dayName(r.date)} ${dt(r.date).getDate()}/${dt(r.date).getMonth()+1}</span><span><b style="color:${C[r.status]||'inherit'}">${STL[r.status]||''}</b>${r.reason?' · '+esc(r.reason):''}${r.hifz&&r.hifz.surah?` · ${SUR[r.hifz.surah-1]} ${esc(r.hifz.from)}–${esc(r.hifz.to)}`:''}${r.grade?' · '+esc(r.grade):''}</span></li>`).join('')||'<li><span></span><span>لا سجلات</span></li>'}</ul>`:''}
- </article>`}).join('')}
- <p class="note">«يغيب كثيرًا»: غاب بلا عذر 3 مرات أو أكثر، أو غاب في 40٪ من حصصه. اضغط على الطالب لترى سجله.</p>
- <article class="card share"><div class="nm k">رسالة للمدير</div><pre id="rep">${esc(repText(st))}</pre><button type="button" class="btn primary block" data-copy>نسخ التقرير لواتساب</button></article>`;
+ if(!active().length)return emptyCard('لا توجد بيانات بعد','أضف طلابك وسجّل الحضور في تبويب «الحلقة»، وسيظهر التقرير هنا.');
+ const R=computeReport(),fl=R.rows.filter(x=>x.flag);
+ const sum=k=>R.rows.reduce((a,x)=>a+x[k],0);
+ return `<div class="chips"><button type="button" class="${S.rmode==='week'?'on':''}" data-rmode="week">تقرير أسبوعي</button><button type="button" class="${S.rmode==='month'?'on':''}" data-rmode="month">تقرير شهري</button></div>
+ <div class="rnav"><button type="button" class="btn" data-rstep="-1" aria-label="السابق"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button><b class="k">${esc(R.title)}</b><button type="button" class="btn" data-rstep="1" aria-label="التالي"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></button></div>
+ ${fl.length?`<div class="msg bad">${ICON.warn}<div><b>يغيب كثيرًا:</b> ${fl.map(x=>esc(x.name)).join('، ')}. يمكن إعطاء وقته لطالب آخر.</div></div>`:''}
+ <div class="sec"><h3 class="k">جدول الحضور والغياب</h3><span>${R.days.length} أيام دراسة</span></div>
+ <article class="card" style="padding:8px 6px"><div class="scroll"><table class="wk rt"><thead><tr><th>#</th><th>الطالب</th>${R.days.map(d=>{const x=dt(d);return `<th><div>${DSH[x.getDay()]}</div><span>${x.getDate()}/${x.getMonth()+1}</span></th>`}).join('')}<th>حضر</th><th>غاب</th><th>بعذر</th></tr></thead><tbody>
+ ${R.rows.map(x=>`<tr class="${x.flag?'fl':''}"><td class="cnt">${x.n}</td><td class="wn">${esc(x.name)}</td>${x.cells.map((r,j)=>{const m=r&&MK[r.status];return `<td>${m?`<span class="wc" style="color:${m[1]};background:${m[2]}" title="${STL[r.status]}${r.reason?': '+esc(r.reason):''}">${m[0]}</span>`:`<span class="wc e">${R.future(R.days[j])?'':'·'}</span>`}</td>`}).join('')}<td class="cnt" style="color:var(--ok)">${x.pr+x.la}</td><td class="cnt${x.ab?' hi':''}">${x.ab}</td><td class="cnt">${x.ex}</td></tr>`).join('')}
+ </tbody></table></div>
+ <div class="leg" style="padding:8px 8px 4px"><span style="--c:var(--ok)">✓ حاضر</span><span style="--c:var(--late)">م متأخر</span><span style="--c:var(--bad)">✗ غائب</span><span style="--c:var(--bad)">ع غائب بعذر</span></div></article>
+ <div class="sec" style="margin-top:18px"><h3 class="k">ملخص الطلاب</h3><span>${R.rows.length} طالبًا</span></div>
+ <article class="card" style="padding:8px 6px"><div class="scroll"><table class="wk rt sm"><thead><tr><th>#</th><th>الطالب</th><th>الوقت</th><th>حضر</th><th>متأخر</th><th>غاب</th><th>بعذر</th><th>الغياب</th><th>ملاحظة</th></tr></thead><tbody>
+ ${R.rows.map(x=>`<tr class="${x.flag?'fl':''}"><td class="cnt">${x.n}</td><td class="wn">${esc(x.name)}</td><td class="tm">${x.time}</td><td>${x.pr}</td><td>${x.la}</td><td class="${x.ab?'hi':''}">${x.ab}</td><td>${x.ex}</td><td class="${x.rate>=40?'hi':''}">${x.tot?x.rate+'٪':'—'}</td><td class="nt">${x.flag?'<b style="color:var(--bad)">يغيب كثيرًا</b>':''}${x.reason?`<div>${esc(x.reason)}</div>`:''}</td></tr>`).join('')}
+ <tr class="tot"><td></td><td class="wn">المجموع</td><td></td><td>${sum('pr')}</td><td>${sum('la')}</td><td>${sum('ab')}</td><td>${sum('ex')}</td><td></td><td></td></tr>
+ </tbody></table></div></article>
+ <p class="note">«يغيب كثيرًا»: غاب بلا عذر 3 مرات أو أكثر، أو غاب في 40٪ من حصصه.</p>
+ <article class="card share"><div class="nm k">تنزيل التقرير</div><p class="note" style="margin:4px 0 12px">صورة أو ملف PDF فيه الجدولان، جاهز للإرسال إلى المدير.</p>
+ <div class="acts"><button type="button" class="btn primary" data-exp="png">تنزيل صورة</button><button type="button" class="btn primary" data-exp="pdf">تنزيل PDF</button></div>
+ <p class="note" id="expmsg" style="margin:10px 0 0" hidden></p><div id="expprev"></div></article>`;
 }
-function repText(st){
- let t=`تقرير الحلقة – آخر ${S.period} يومًا\n\n`;
- st.forEach(x=>{t+=`• ${x.s.name} (${fmtT(x.s.start)}): حضر ${x.pr+x.la}، غاب ${x.ab}، بعذر ${x.ex}${x.flag?' ⚠️ يغيب كثيرًا':''}\n`});
- const fl=st.filter(x=>x.flag);
- t+=fl.length?`\nمقترح: إعطاء وقت ${fl.map(x=>x.s.name+' ('+fmtT(x.s.start)+')').join('، ')} لطالب آخر.`:'\nلا يوجد غياب كثير، والحمد لله.';
- return t;
+async function drawReport(){
+ try{await Promise.all([document.fonts.load('700 20px "IBM Plex Sans Arabic"'),document.fonts.load('400 16px "IBM Plex Sans Arabic"'),document.fonts.load('700 24px "Noto Kufi Arabic"')])}catch(e){}
+ const R=computeReport(),wk=S.rmode==='week';
+ const F='"IBM Plex Sans Arabic",Tahoma,sans-serif',K='"Noto Kufi Arabic",'+F;
+ const dW=wk?84:46;
+ const c1=[['#',44],['الطالب',200],...R.days.map(d=>[d,dW]),['حضر',60],['غاب',60],['بعذر',60]];
+ const c2=[['#',44],['الطالب',200],['الوقت',100],['حضر',66],['متأخر',66],['غاب',66],['بعذر',66],['الغياب',80],['ملاحظة',240]];
+ const sw=a=>a.reduce((s,c)=>s+c[1],0),P=36,RH=40,HH=52;
+ const W=Math.max(sw(c1),sw(c2),760)+P*2;
+ const n=R.rows.length,H=P+90+HH+RH*n+70+HH+RH*(n+1)+70;
+ const cv=document.createElement('canvas'),sc=2;cv.width=W*sc;cv.height=H*sc;
+ const x=cv.getContext('2d');x.scale(sc,sc);x.direction='rtl';x.textBaseline='middle';
+ const rr=(a,b,w,h,r)=>{x.beginPath();if(x.roundRect)x.roundRect(a,b,w,h,r);else x.rect(a,b,w,h)};
+ x.fillStyle='#ffffff';x.fillRect(0,0,W,H);
+ x.fillStyle='#0b5d45';x.fillRect(0,0,W,8);x.fillStyle='#c79a2a';x.fillRect(0,8,W,2);
+ let y=P+14;
+ x.fillStyle='#0f211a';x.textAlign='right';x.font='700 24px '+K;x.fillText('تقرير الحضور والغياب – دفتر الحلقة',W-P,y);
+ y+=34;x.font='500 16px '+F;x.fillStyle='#4f6159';x.fillText(R.title+'  ·  عدد الطلاب: '+n,W-P,y);
+ x.textAlign='left';x.font='400 13px '+F;const nd=new Date();x.fillText('صدر في '+nd.getDate()+'/'+(nd.getMonth()+1)+'/'+nd.getFullYear(),P,y);
+ y+=30;
+ const table=(cols,head,rows,startY)=>{
+  let xr=W-P;const xs=cols.map(c=>{const r=xr;xr-=c[1];return [r,c[1]]});const tw=sw(cols);
+  x.fillStyle='#0b5d45';rr(W-P-tw,startY,tw,HH,8);x.fill();
+  cols.forEach((c,i)=>{const [r,w]=xs[i];x.fillStyle='#fff';x.textAlign='center';head(c,r-w/2,startY+HH/2)});
+  let yy=startY+HH;
+  rows.forEach((row,ri)=>{
+   if(row.bg){x.fillStyle=row.bg;x.fillRect(W-P-tw,yy,tw,RH)}else if(ri%2){x.fillStyle='#f5f8f6';x.fillRect(W-P-tw,yy,tw,RH)}
+   x.strokeStyle='#e3ebe7';x.lineWidth=1;x.beginPath();x.moveTo(W-P-tw,yy+RH);x.lineTo(W-P,yy+RH);x.stroke();
+   row.cells.forEach((v,i)=>{const [r,w]=xs[i];const cx=r-w/2,cy=yy+RH/2;
+    if(v&&v.mark){const m=MK[v.mark];x.fillStyle=m[2];rr(cx-13,cy-13,26,26,7);x.fill();x.fillStyle=m[1];x.font='700 15px '+F;x.textAlign='center';x.fillText(m[0],cx,cy+1);return}
+    const s=v&&typeof v==='object'?v.t:v;if(s===''||s==null)return;
+    x.fillStyle=v&&v.c||'#0f211a';x.font=(v&&v.b?'700 ':'400 ')+'15px '+F;
+    if(v&&v.al==='r'){x.textAlign='right';let tx=String(s);while(x.measureText(tx).width>w-16&&tx.length>1)tx=tx.slice(0,-1);x.fillText(tx,r-8,cy)}else{x.textAlign='center';x.fillText(String(s),cx,cy)}
+   });
+   yy+=RH});
+  x.strokeStyle='#cfdad4';rr(W-P-tw,startY,tw,yy-startY,8);x.stroke();
+  return yy;
+ };
+ const hd=(c,cx,cy)=>{if(/^\d{4}-/.test(c[0])){const d=dt(c[0]);x.font='700 13px '+F;x.fillText(wk?DAYN[d.getDay()]:DSH[d.getDay()],cx,cy-9);x.font='400 12px '+F;x.fillText(d.getDate()+'/'+(d.getMonth()+1),cx,cy+10)}else{x.font='700 14px '+F;x.fillText(c[0],cx,cy)}};
+ const red='#c42634',green='#11804f';
+ y=table(c1,hd,R.rows.map(r=>({bg:r.flag?'#fdf0f1':null,cells:[{t:r.n,c:'#62746c'},{t:r.name,al:'r',b:1},...r.cells.map((c,j)=>c?{mark:c.status}:{t:R.future(R.days[j])?'':'·',c:'#9aaba3'}),{t:r.pr+r.la,c:green,b:1},{t:r.ab,c:r.ab?red:'#0f211a',b:1},{t:r.ex,b:1}]})),y);
+ y+=20;x.textAlign='right';x.font='400 13px '+F;x.fillStyle='#4f6159';x.fillText('✓ حاضر    م متأخر    ✗ غائب    ع غائب بعذر',W-P,y);
+ y+=34;x.font='700 18px '+K;x.fillStyle='#0f211a';x.fillText('ملخص الطلاب',W-P,y);y+=20;
+ const S2=k=>R.rows.reduce((a,r)=>a+r[k],0);
+ y=table(c2,(c,cx,cy)=>{x.font='700 14px '+F;x.fillText(c[0],cx,cy)},[...R.rows.map(r=>({bg:r.flag?'#fdf0f1':null,cells:[{t:r.n,c:'#62746c'},{t:r.name,al:'r',b:1},r.time,r.pr,r.la,{t:r.ab,c:r.ab?red:'#0f211a'},r.ex,{t:r.tot?r.rate+'٪':'—',c:r.rate>=40?red:'#0f211a',b:1},{t:r.flag?'يغيب كثيرًا'+(r.reason?' – '+r.reason:''):r.reason,al:'r',c:r.flag?red:'#4f6159'}]})),{bg:'#e4f2ec',cells:['',{t:'المجموع',al:'r',b:1},'',{t:S2('pr'),b:1},{t:S2('la'),b:1},{t:S2('ab'),b:1},{t:S2('ex'),b:1},'','']}],y);
+ y+=26;x.textAlign='right';x.font='400 12px '+F;x.fillStyle='#62746c';x.fillText('«يغيب كثيرًا»: غاب بلا عذر 3 مرات أو أكثر، أو غاب في 40٪ من حصصه.',W-P,y);
+ return {cv,W,H:y+30};
+}
+function loadJsPDF(){return window.jspdf?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+async function exportReport(kind,btn){
+ const msg=$('expmsg'),old=btn.textContent;btn.disabled=true;btn.textContent='جارٍ التجهيز…';msg.hidden=true;
+ try{
+  const {cv,W,H}=await drawReport();
+  const crop=document.createElement('canvas');crop.width=cv.width;crop.height=Math.ceil(H*2);crop.getContext('2d').drawImage(cv,0,0);
+  const name=(S.rmode==='week'?'تقرير-أسبوع-':'تقرير-شهر-')+rangeDays()[0];
+  let blob;
+  if(kind==='png'){blob=await new Promise(r=>crop.toBlob(r,'image/png'))}
+  else{await loadJsPDF();const {jsPDF}=window.jspdf;const land=W>H*0.9;const pdf=new jsPDF({orientation:land?'landscape':'portrait',unit:'pt',format:'a4'});
+   const pw=pdf.internal.pageSize.getWidth(),ph=pdf.internal.pageSize.getHeight(),m=24,iw=pw-m*2,scale=iw/crop.width,pageH=Math.floor((ph-m*2)/scale);
+   for(let y0=0,p=0;y0<crop.height;y0+=pageH,p++){const part=document.createElement('canvas');part.width=crop.width;part.height=Math.min(pageH,crop.height-y0);const pc=part.getContext('2d');pc.fillStyle='#fff';pc.fillRect(0,0,part.width,part.height);pc.drawImage(crop,0,-y0);if(p)pdf.addPage();pdf.addImage(part.toDataURL('image/jpeg',0.92),'JPEG',m,m,iw,part.height*scale)}
+   blob=pdf.output('blob')}
+  const dl=window.claude&&window.claude.use?await window.claude.use('downloads'):null;
+  const url=URL.createObjectURL(blob);
+  let saved=false;
+  if(dl){try{await dl.save({filename:name+'.'+kind,data:blob});saved=true}catch(e){if(e&&e.code==='declined'){msg.textContent='أُلغي التنزيل.';msg.hidden=false}}}
+  if(saved){msg.textContent='تم التنزيل ✓ تجده في مجلد التنزيلات في جوالك.';msg.hidden=false}
+  else if(kind==='png'){$('expprev').innerHTML='';const im=new Image();im.src=url;im.alt='صورة التقرير';im.style.cssText='width:100%;border-radius:10px;margin-top:10px;border:1px solid var(--line)';$('expprev').appendChild(im);if(msg.hidden){msg.textContent='اضغط على الصورة مطولًا واختر «حفظ الصورة».';msg.hidden=false}}
+  else if(msg.hidden){msg.textContent='التنزيل غير متاح هنا. جرّب «تنزيل صورة».';msg.hidden=false}
+ }catch(e){msg.textContent='تعذّر تجهيز التقرير، حاول مرة أخرى.';msg.hidden=false}
+ btn.disabled=false;btn.textContent=old;
 }
 function render(){
  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===S.view));
@@ -383,11 +465,11 @@ $('view').addEventListener('click',async e=>{
   t.disabled=true;
   for(const[name,start,kind]of[['طالب 1 (تجريبي)','08:00','hifz'],['طالب 2 (تجريبي)','08:30','mur'],['طالب 3 (تجريبي)','09:00','hifz']]){try{await S.db.collection('students').add({name,start,kind,note:'',active:true,created:new Date().toISOString()})}catch(err){}}
   return}
- if(d.per){S.period=+d.per;S.open=null;render();return}
- if(d.hist){S.open=S.open==='h:'+d.hist?null:'h:'+d.hist;render();return}
- if(d.copy!==undefined){const tx=$('rep').textContent;try{await navigator.clipboard.writeText(tx);t.textContent='تم النسخ ✓ الصقه في واتساب'}catch(err){const r=document.createRange();r.selectNodeContents($('rep'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);t.textContent='النص محدّد، انسخه يدويًا'}return}
+ if(d.rmode){S.rmode=d.rmode;S.ranchor=S.day;render();return}
+ if(d.rstep){const k=+d.rstep;if(S.rmode==='week')S.ranchor=addDays(S.ranchor,7*k);else{const x=dt(S.ranchor);S.ranchor=iso(new Date(x.getFullYear(),x.getMonth()+k,1,12))}render();return}
+ if(d.exp){exportReport(d.exp,t);return}
 });
-document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.view=b.dataset.v;S.open=null;S.edit=null;render();scrollTo(0,0)});
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.view=b.dataset.v;if(S.view==='report')S.ranchor=S.day;S.open=null;S.edit=null;render();scrollTo(0,0)});
 $('week').addEventListener('click',e=>{const b=e.target.closest('[data-day]');if(b)go(b.dataset.day)});
 $('day').addEventListener('change',e=>{if(e.target.value)go(e.target.value)});
 $('prev').addEventListener('click',()=>go(stepWork(S.day,-1)));
