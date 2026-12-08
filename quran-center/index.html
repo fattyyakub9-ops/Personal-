@@ -53,7 +53,14 @@ table.wk{border-collapse:collapse;width:100%;font-size:14px}
 .wc.e{color:var(--mute)}
 .wk td.cnt{font-weight:700;color:var(--mute)}.wk td.cnt.hi{color:var(--bad)}
 .rnav{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;margin-bottom:12px}.rnav b{text-align:center;font-size:15px}.rnav .btn{width:44px;padding:0}
-.rt th div{font-size:12px}.rt th span{font-size:11px;font-weight:500}.rt tr.fl td{background:var(--badsoft)}.rt td.hi{color:var(--bad);font-weight:700}
+.rt th div{font-size:12px}.rt th span{font-size:11px;font-weight:500}.rt td.hi{color:var(--bad);font-weight:700}
+.rt{width:auto;min-width:100%}
+.rt th:first-child,.rt td:first-child{position:sticky;right:0;z-index:1;background:var(--surface);width:30px;min-width:30px}
+.rt th:nth-child(2),.rt td:nth-child(2){position:sticky;right:30px;z-index:1;background:var(--surface);min-width:7.5em;box-shadow:-6px 0 6px -6px rgba(0,0,0,.25)}
+.rt tr.fl td:nth-child(2){color:var(--bad)}
+.rt tr.fl td:nth-child(2)::after{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--bad);margin-right:5px;vertical-align:middle}
+.rt.mo th,.rt.mo td{padding:6px 1px}.rt.mo .wc{width:24px;height:24px;font-size:13px;border-radius:7px}
+.sm tr.tot td{background:var(--emsoft)}
 .sm td{font-size:14px}.sm td.tm{white-space:nowrap;direction:ltr}.sm td.nt{text-align:right;font-size:12px;min-width:8em}.sm tr.tot td{font-weight:800;background:var(--emsoft)}
 .week button{font:inherit;color:#fff;background:transparent;border:1px solid transparent;border-radius:14px;padding:6px 0 8px;cursor:pointer;display:grid;justify-items:center;gap:2px}
 .week small{font-size:11px;opacity:.75}
@@ -308,7 +315,8 @@ function rangeTitle(){
  return 'أسبوع '+f.getDate()+' '+MON[f.getMonth()]+' – '+l.getDate()+' '+MON[l.getMonth()]+' '+l.getFullYear();
 }
 function computeReport(){
- const days=rangeDays(),t=iso(new Date());
+ const t=iso(new Date());let days=rangeDays();
+ if(S.rmode==='month'&&days.some(d=>d<=t))days=days.filter(d=>d<=t);
  const rows=active().map((s,i)=>{
   const cells=days.map(d=>{const r=rec(s.id,d);return r&&r.status?r:null});
   const rs=cells.filter(Boolean),c=k=>rs.filter(r=>r.status===k).length;
@@ -325,8 +333,8 @@ function report(){
  return `<div class="chips"><button type="button" class="${S.rmode==='week'?'on':''}" data-rmode="week">تقرير أسبوعي</button><button type="button" class="${S.rmode==='month'?'on':''}" data-rmode="month">تقرير شهري</button></div>
  <div class="rnav"><button type="button" class="btn" data-rstep="-1" aria-label="السابق"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button><b class="k">${esc(R.title)}</b><button type="button" class="btn" data-rstep="1" aria-label="التالي"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></button></div>
  ${fl.length?`<div class="msg bad">${ICON.warn}<div><b>يغيب كثيرًا:</b> ${fl.map(x=>esc(x.name)).join('، ')}. يمكن إعطاء وقته لطالب آخر.</div></div>`:''}
- <div class="sec"><h3 class="k">جدول الحضور والغياب</h3><span>${R.days.length} أيام دراسة</span></div>
- <article class="card" style="padding:8px 6px"><div class="scroll"><table class="wk rt"><thead><tr><th>#</th><th>الطالب</th>${R.days.map(d=>{const x=dt(d);return `<th><div>${DSH[x.getDay()]}</div><span>${x.getDate()}/${x.getMonth()+1}</span></th>`}).join('')}<th>حضر</th><th>غاب</th><th>بعذر</th></tr></thead><tbody>
+ <div class="sec"><h3 class="k">جدول الحضور والغياب</h3><span>${R.days.length} ${R.days.length>10?'يوم':'أيام'} دراسة</span></div>${S.rmode==='month'?'<p class="note" style="margin:-4px 2px 8px">اسحب الجدول يمينًا ويسارًا لرؤية كل الأيام، وأسماء الطلاب ثابتة.</p>':''}
+ <article class="card" style="padding:8px 6px"><div class="scroll"><table class="wk rt${S.rmode==='month'?' mo':''}"><thead><tr><th>#</th><th>الطالب</th>${R.days.map(d=>{const x=dt(d);return `<th><div>${DSH[x.getDay()]}</div><span>${x.getDate()}/${x.getMonth()+1}</span></th>`}).join('')}<th>حضر</th><th>غاب</th><th>بعذر</th></tr></thead><tbody>
  ${R.rows.map(x=>`<tr class="${x.flag?'fl':''}"><td class="cnt">${x.n}</td><td class="wn">${esc(x.name)}</td>${x.cells.map((r,j)=>{const m=r&&MK[r.status];return `<td>${m?`<span class="wc" style="color:${m[1]};background:${m[2]}" title="${STL[r.status]}${r.reason?': '+esc(r.reason):''}">${m[0]}</span>`:`<span class="wc e">${R.future(R.days[j])?'':'·'}</span>`}</td>`}).join('')}<td class="cnt" style="color:var(--ok)">${x.pr+x.la}</td><td class="cnt${x.ab?' hi':''}">${x.ab}</td><td class="cnt">${x.ex}</td></tr>`).join('')}
  </tbody></table></div>
  <div class="leg" style="padding:8px 8px 4px"><span style="--c:var(--ok)">✓ حاضر</span><span style="--c:var(--late)">م متأخر</span><span style="--c:var(--bad)">✗ غائب</span><span style="--c:var(--bad)">ع غائب بعذر</span></div></article>
