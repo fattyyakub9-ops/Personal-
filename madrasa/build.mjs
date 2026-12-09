@@ -6,7 +6,7 @@ await build({ entryPoints: ['src/app.js'], bundle: true, minify: true, format: '
 fs.copyFileSync('src/style.css', 'public/app.css');
 fs.writeFileSync('public/index.html', fs.readFileSync('src/index.html', 'utf8').replaceAll('__V__', v));
 fs.writeFileSync('public/manifest.webmanifest', JSON.stringify({
-  name: 'إدارة الحلقة · Halaqa Manager', short_name: 'إدارة الحلقة', start_url: '/', display: 'standalone',
+  name: 'إدارة المراكز والمدارس · Centres & Schools Manager', short_name: 'المراكز والمدارس', start_url: '/', display: 'standalone',
   background_color: '#f4f6f4', theme_color: '#0b5d45', dir: 'auto',
   icons: [{ src: 'logo-192.png', sizes: '192x192', type: 'image/png' }, { src: 'logo-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }],
 }, null, 1));

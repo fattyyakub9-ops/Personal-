@@ -60,4 +60,10 @@ await t('owner adds director',assertSucceeds(setDoc(doc(own,'institutions/C/memb
 await t('nobody makes self owner',assertFails(setDoc(doc(stranger,'admins/zed'),{})));
 await t('signed-out reads nothing',assertFails(getDoc(doc(anon,'institutions/A'))));
 await t('director B cannot read A sessions',assertFails(getDocs(collection(dB,'institutions/A/sessions'))));
+await t('director registers staff',assertSucceeds(setDoc(doc(dA,'institutions/A/staff/x1'),{name:'z',job:'guard'})));
+await t('director marks staff attendance',assertSucceeds(setDoc(doc(dA,'institutions/A/staffAtt/2026-12-09'),{date:'2026-12-09',marks:{s_x1:{status:'present'}}})));
+await t('teacher cannot read staff',assertFails(getDoc(doc(tA,'institutions/A/staff/x1'))));
+await t('teacher cannot read staff attendance',assertFails(getDoc(doc(tA,'institutions/A/staffAtt/2026-12-09'))));
+await t('teacher cannot write staff attendance',assertFails(setDoc(doc(tA,'institutions/A/staffAtt/2026-12-10'),{date:'2026-12-10'})));
+await t('other director cannot read staff',assertFails(getDoc(doc(dB,'institutions/A/staff/x1'))));
 console.log(`\n${n-bad}/${n} passed`);await env.cleanup();process.exit(bad?1:0);

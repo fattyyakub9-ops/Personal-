@@ -1,6 +1,6 @@
 {
- "name": "إدارة الحلقة · Halaqa Manager",
- "short_name": "إدارة الحلقة",
+ "name": "إدارة المراكز والمدارس · Centres & Schools Manager",
+ "short_name": "المراكز والمدارس",
  "start_url": "/",
  "display": "standalone",
  "background_color": "#f4f6f4",

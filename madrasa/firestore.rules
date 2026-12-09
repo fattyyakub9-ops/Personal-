@@ -81,6 +81,13 @@ service cloud.firestore {
         allow read: if isManager(i) || (isTeacher(i) && resource.data.teacherId == myTid(i));
         allow write: if isManager(i);
       }
+      // Staff and their daily attendance: managers only.
+      match /staff/{x} {
+        allow read, write: if isManager(i);
+      }
+      match /staffAtt/{d} {
+        allow read, write: if isManager(i);
+      }
       match /sessions/{s} {
         allow read: if isManager(i) || (isTeacher(i) && resource.data.teacherId == myTid(i));
         allow create: if isManager(i)
