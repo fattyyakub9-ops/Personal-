@@ -55,6 +55,7 @@ table.wk{border-collapse:collapse;width:100%;font-size:14px}
 .wc{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:9px;font-weight:700;font-size:14px}
 .wc.e{color:var(--mute)}
 .wk td.cnt{font-weight:700;color:var(--mute)}.wk td.cnt.hi{color:var(--bad)}
+@keyframes flash{0%{transform:scale(1)}35%{transform:scale(1.12);color:#f3d27a}100%{transform:scale(1)}}#dTitle.flash{animation:flash .6s ease-out;transform-origin:right center}
 .rnav{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;margin-bottom:12px}.rnav b{text-align:center;font-size:15px}.rnav .btn{width:44px;padding:0}
 .rt th div{font-size:12px}.rt th span{font-size:11px;font-weight:500}.rt td.hi{color:var(--bad);font-weight:700}
 .rt{width:auto;min-width:100%}
@@ -502,7 +503,7 @@ $('day').addEventListener('change',e=>{if(e.target.value)go(e.target.value)});
 $('prev').addEventListener('click',()=>go(stepWork(S.day,-1)));
 $('next').addEventListener('click',()=>go(stepWork(S.day,1)));
 $('goIdeas').addEventListener('click',()=>{S.view='ideas';S.open=null;S.edit=null;render();scrollTo(0,0)});
-$('goToday').addEventListener('click',()=>go(nearWork(iso(new Date()),-1)));
+$('goToday').addEventListener('click',()=>{S.view='today';S.edit=null;go(nearWork(iso(new Date()),-1));scrollTo({top:0,behavior:'smooth'});const h=$('dTitle');h.classList.remove('flash');void h.offsetWidth;h.classList.add('flash')});
 render();
 (async()=>{
  const db=window.claude&&window.claude.use?await window.claude.use('db'):null;
