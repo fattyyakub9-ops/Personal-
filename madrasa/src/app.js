@@ -82,8 +82,14 @@ onAuthStateChanged(auth, async user => {
 });
 
 async function resolveRole(user) {
+  S.isOwner = false; S.ownerInst = null;
   const adm = await getDoc(doc(db, 'admins', user.uid)).catch(() => null);
-  if (adm && adm.exists()) { S.role = 'owner'; S.screen = 'admin'; listenAdmin(); return; }
+  if (adm && adm.exists()) {
+    S.isOwner = true; S.role = 'owner'; S.screen = 'admin';
+    const ap = await getDoc(doc(db, 'applications', user.uid)).catch(() => null);
+    S.ownerInst = ap && ap.exists() && ap.data().status === 'approved' ? ap.data().instId : null;
+    listenAdmin(); return;
+  }
   let instId = null; try { instId = localStorage.getItem('instId'); } catch (e) {}
   const app = await getDoc(doc(db, 'applications', user.uid)).catch(() => null);
   if (app && app.exists()) {
@@ -92,6 +98,9 @@ async function resolveRole(user) {
     if (a.instId) instId = a.instId;
   }
   if (!instId) throw { code: 'invalid-credential' };
+  await enterInst(user, instId);
+}
+async function enterInst(user, instId) {
   const m = await getDoc(doc(db, `institutions/${instId}/members/${user.uid}`));
   if (!m.exists()) throw { code: 'invalid-credential' };
   const me = m.data();
@@ -190,7 +199,7 @@ function vPending() {
 /* ───────────── platform owner ───────────── */
 function vAdmin() {
   const pend = S.apps.filter(a => a.status === 'pending');
-  return `<div class="shell"><header class="bar">${logo(34)}<div class="bt"><b>${t('adminTitle')}</b><span>${t('app')}</span></div>${langBtn()}<button class="iconbtn" data-act="signOut" aria-label="${t('signOut')}">${ic('out')}</button></header>
+  return `<div class="shell"><header class="bar">${logo(34)}<div class="bt"><b>${t('adminTitle')}</b><span>${t('app')}</span></div>${S.ownerInst ? `<button class="btn sm ghostlight" data-act="enterInst">${ic('home', 16)} ${t('myInst')}</button>` : ''}${langBtn()}<button class="iconbtn" data-act="signOut" aria-label="${t('signOut')}">${ic('out')}</button></header>
   <main class="page">${errBox()}<h2 class="h2">${t('applications')} <small>${pend.length}</small></h2>
   ${pend.length ? pend.map(a => `<article class="card app"><b class="big">${esc(a.instName)}</b><div class="meta">${t(a.type === 'school' ? 'typeSchool' : 'typeQuran')} · ${esc(a.city || '')} ${esc(a.country || '')}</div>
    <div class="meta">${esc(a.name)} · <span dir="ltr">${esc(a.phone || '')}</span> · <span dir="ltr">${esc(a.email || '')}</span></div>
@@ -209,6 +218,7 @@ async function approve(id) {
   b.set(doc(db, `institutions/${ref.id}/members/${id}`), { role: 'director', active: true, name: a.name || '' });
   b.update(doc(db, 'applications', id), { status: 'approved', instId: ref.id, code });
   await b.commit();
+  if (auth.currentUser && id === auth.currentUser.uid) { S.ownerInst = ref.id; render(); }
   toast(t('approvedMsg', { code }));
 }
 
@@ -226,7 +236,7 @@ function vMain() {
   else if (S.role === 'teacher') body = S.tab === 'settings' ? vSettings() : vTeacherHome();
   else body = { home: vDash, students: vStudents, teachers: vTeachers, groups: vGroups, staff: vStaff, settings: vSettings }[S.tab]();
   const sub = S.role === 'teacher' ? (S.myTeacher ? S.myTeacher.name : '') : t(S.inst.type === 'school' ? 'typeSchool' : 'typeQuran');
-  return `<div class="shell"><header class="bar">${logo(34)}<div class="bt"><b>${esc(S.inst.name)}</b><span>${esc(sub)}</span></div>${langBtn()}${S.role !== 'teacher' ? `<button class="iconbtn" data-act="tab" data-v="settings" aria-label="${t('navSettings')}" ${S.tab === 'settings' ? 'aria-current="page"' : ''}>${ic('gear')}</button>` : ''}</header>
+  return `<div class="shell"><header class="bar">${logo(34)}<div class="bt"><b>${esc(S.inst.name)}</b><span>${esc(sub)}</span></div>${S.isOwner ? `<button class="iconbtn" data-act="toAdmin" aria-label="${t('adminTitle')}" title="${t('adminTitle')}">${ic('shield')}</button>` : ''}${langBtn()}${S.role !== 'teacher' ? `<button class="iconbtn" data-act="tab" data-v="settings" aria-label="${t('navSettings')}" ${S.tab === 'settings' ? 'aria-current="page"' : ''}>${ic('gear')}</button>` : ''}</header>
   <nav class="tabs" aria-label="${t('app')}">${tabs.map(([k, i, l]) => `<button data-act="tab" data-v="${k}" aria-current="${S.tab === k && !S.gid ? 'page' : 'false'}">${ic(i, 22)}<span>${t(l)}</span></button>`).join('')}</nav>
   <main class="page">${errBox()}${body}</main></div>`;
 }
@@ -705,6 +715,8 @@ document.addEventListener('click', async e => {
       case 'dayToday': S.day = nearDay(gById(S.gid), todayIso(), -1); S.open = null; render(); scrollTo({ top: 0, behavior: 'smooth' }); break;
       case 'pickDay': S.day = v; S.open = null; render(); scrollTo({ top: 0, behavior: 'smooth' }); break;
       case 'weekStep': { const g = gById(S.gid); S.day = nearDay(g, addDays(weekOf(S.day)[0], +v), 1); S.open = null; render(); break; }
+      case 'enterInst': stop(); S.sheet = null; await enterInst(auth.currentUser, S.ownerInst); render(); break;
+      case 'toAdmin': stop(); S.sheet = null; S.role = 'owner'; S.screen = 'admin'; listenAdmin(); render(); break;
       case 'staffMode': S.staffMode = v; if (!el.dataset.keep) S.sperson = null; render(); break;
       case 'sperson': S.sperson = v || null; scrollTo(0, 0); render(); break;
       case 'sweekStep': S.sweek = addDays(S.sweek, 7 * v); render(); break;

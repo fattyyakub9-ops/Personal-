@@ -280,3 +280,5 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
   .lnk{text-decoration:none}
   .tc{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+
+.btn.ghostlight{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.25);color:#fff;white-space:nowrap}
