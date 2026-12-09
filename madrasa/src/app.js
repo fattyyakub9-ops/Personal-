@@ -32,6 +32,7 @@ const errMsg = e => {
 };
 
 const I = {
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   home: '<path d="M4 11l8-7 8 7v8a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1z"/>',
   users: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14.2c2.3.2 3.9 1.8 4.5 4.8"/>',
   teacher: '<circle cx="12" cy="7.5" r="3.3"/><path d="M5 20c.8-4 3.6-6.2 7-6.2s6.2 2.2 7 6.2"/>',
@@ -416,50 +417,88 @@ function people() {
   return [...st, ...tc];
 }
 const attOf = d => S.staffAtt.find(x => x.id === d);
+const markOf = (d, k) => { const r = attOf(d); return (r && r.marks && r.marks[k]) || null; };
 const nearWork = (s, dir) => { for (let i = 0; i < 8; i++) { const d = addDays(s, i * dir); if (workDays().includes(dt(d).getDay())) return d; } return s; };
 const nowHM = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const toMin = v => { const [h, m] = String(v).split(':').map(Number); return h * 60 + m; };
+// worked minutes for one mark: null when times are missing, -1 when check-out is before check-in
+const workMin = x => { if (!x || !x.time || !x.out || (x.status !== 'present' && x.status !== 'late')) return null; const d = toMin(x.out) - toMin(x.time); return d > 0 ? d : -1; };
+const fail = e => { console.error(e); toast(errMsg(e)); };
+const hm = m => m == null || m < 0 ? '—' : t('hm', { h: Math.floor(m / 60), m: pad(m % 60) });
 const printHead = title => `<div class="printhead">${logo(48)}<div><b>${esc(S.inst.name)}</b><span>${title}</span></div><small>${t('issued')}: ${fmt(todayIso(), { dateStyle: 'medium' })}</small></div>`;
+const printBtn = () => `<button class="btn wide noprint" data-act="print">${ic('copy', 18)} ${t('print')}</button>`;
+const dayLong = d => fmt(d, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
 function vStaff() {
+  if (S.sperson) return vStaffPerson();
   const mode = S.staffMode || 'day';
-  const chips = `<div class="chips noprint">${[['day', 'staffDaily'], ['month', 'staffMonthly'], ['list', 'staffList']].map(([v, k]) => `<button class="${mode === v ? 'on' : ''}" data-act="staffMode" data-v="${v}">${t(k)}</button>`).join('')}</div>`;
+  const chips = `<div class="chips noprint">${[['day', 'staffDaily'], ['week', 'staffWeekly'], ['month', 'staffMonthly'], ['list', 'staffList']].map(([v, k]) => `<button class="${mode === v ? 'on' : ''}" data-act="staffMode" data-v="${v}">${t(k)}</button>`).join('')}</div>`;
   return `<div class="sec noprint"><h2 class="h2">${t('staff')} <small>${S.staff.filter(x => x.active !== false).length}</small></h2><button class="btn primary" data-act="staffForm">${ic('plus', 18)} ${t('addStaff')}</button></div>${chips}`
-    + (mode === 'list' ? vStaffList() : mode === 'month' ? vStaffMonth() : vStaffDay());
+    + (mode === 'list' ? vStaffList() : mode === 'day' ? vStaffDay() : vStaffPeriod(mode));
 }
 function vStaffList() {
   const L = S.staff.slice().sort((a, b) => (a.active === false) - (b.active === false) || byName(a, b));
   return L.length ? `<div class="list">${L.map(x => `<button class="row" data-act="staffForm" data-v="${x.id}"><div class="av staff">${esc(String(x.name).trim()[0] || '?')}</div><div class="grow"><b>${esc(x.name)}</b><span class="meta">${esc(x.job || '')}${x.phone ? ` · <span dir="ltr">${esc(x.phone)}</span>` : ''}</span></div>${x.active === false ? pill(t('staffStopped'), 'none') : ''}</button>`).join('')}</div>` : empty(t('noStaff'));
 }
 function vStaffDay() {
-  const d = S.sday || (S.sday = nearWork(todayIso(), -1)), rec = attOf(d), m = (rec && rec.marks) || {}, P = people();
-  const c = { present: 0, late: 0, absent: 0, excused: 0 }; P.forEach(p => { const x = m[p.key]; if (x && c[x.status] != null) c[x.status]++; });
+  const d = S.sday || (S.sday = nearWork(todayIso(), -1)), P = people();
+  const c = { present: 0, late: 0, absent: 0, excused: 0 }; let tot = 0;
+  P.forEach(p => { const x = markOf(d, p.key); if (x && c[x.status] != null) c[x.status]++; const w = workMin(x); if (w > 0) tot += w; });
   const n = c.present + c.late + c.absent + c.excused;
   let sec = '';
-  const rows = P.map((p, i) => { const x = m[p.key]; const head = p.sec !== sec ? `<div class="attsec">${t(p.sec)}</div>` : ''; sec = p.sec;
-    return head + `<div class="arow ${x ? x.status : ''}"><span class="n">${i + 1}</span><div class="grow"><b>${esc(p.name)}</b><span class="meta">${esc(p.job)}${x && x.time ? ` · ${t('arrival')} ${fmtTime(x.time)}` : ''}</span></div>
-     <span class="printmark">${x ? t(x.status) : '—'}</span><div class="mini noprint">${['present', 'late', 'absent', 'excused'].map(k => `<button class="${x && x.status === k ? 'on ' + k : ''}" data-act="smark" data-st="${k}" data-v="${p.key}" aria-label="${t(k)}" title="${t(k)}">${markSym(k)}</button>`).join('')}</div></div>`; }).join('');
-  return `${printHead(t('staffReportDay') + ' · ' + fmt(d, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}
+  const rows = P.map((p, i) => { const x = markOf(d, p.key), w = workMin(x), off = x && (x.status === 'absent' || x.status === 'excused');
+    const head = p.sec !== sec ? `<div class="attsec">${t(p.sec)}</div>` : ''; sec = p.sec;
+    return head + `<div class="arow staffrow ${x ? x.status : ''}"><span class="n">${i + 1}</span><div class="grow"><b>${esc(p.name)}</b><span class="meta">${esc(p.job)}</span></div>
+     <span class="printmark">${x ? t(x.status) : '—'}</span><div class="mini noprint">${['present', 'late', 'absent', 'excused'].map(k => `<button class="${x && x.status === k ? 'on ' + k : ''}" data-act="smark" data-st="${k}" data-v="${p.key}" aria-label="${t(k)}" title="${t(k)}">${markSym(k)}</button>`).join('')}</div>
+     ${off ? '' : `<div class="times"><label><span>${t('checkIn')}</span><input type="time" data-tin="${p.key}" value="${esc(x && x.time || '')}"></label><label><span>${t('checkOut')}</span><input type="time" data-tout="${p.key}" value="${esc(x && x.out || '')}"></label>
+      <div class="hrs ${w === -1 ? 'bad' : ''}"><span>${t('workHours')}</span><b>${w === -1 ? t('outBeforeIn') : hm(w)}</b></div></div>`}</div>`; }).join('');
+  return `${printHead(t('staffReportDay') + ' · ' + dayLong(d))}
   <div class="dnav noprint"><button class="iconbtn" data-act="sdayStep" data-v="-1" aria-label="${t('prevDay')}">${ic('back')}</button><label class="dpick">${ic('cal', 18)}<b>${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}</b><input type="date" id="sday" value="${d}" aria-label="${t('lessonDay')}"></label><button class="iconbtn" data-act="sdayStep" data-v="1" aria-label="${t('nextDay')}">${ic('fwd')}</button><button class="btn sm" data-act="sdayToday">${t('today')}</button></div>
   ${P.length ? `<section class="card tally"><div class="tl"><b>${t('tallyOf', { a: n, b: P.length })}</b><button class="btn sm noprint" data-act="sAllPresent">${ic('check', 16)} ${t('markAllPresent')}</button></div>
    <div class="bar4">${['present', 'late', 'absent', 'excused'].map(k => `<i class="${k}" style="flex:${c[k]}"></i>`).join('')}<i class="none" style="flex:${P.length - n}"></i></div>
-   <div class="legend">${['present', 'late', 'absent', 'excused'].map(k => `<span><i class="dot ${k}"></i>${t(k)} <b>${c[k]}</b></span>`).join('')}</div></section>
-  <section class="card"><div class="att">${rows}</div></section>
-  <button class="btn wide noprint" data-act="print">${ic('copy', 18)} ${t('print')}</button>` : empty(t('noStaff'))}`;
+   <div class="legend">${['present', 'late', 'absent', 'excused'].map(k => `<span><i class="dot ${k}"></i>${t(k)} <b>${c[k]}</b></span>`).join('')}</div>
+   <div class="daytot">${ic('clock', 18)} ${t('dayHours')}: <b>${hm(tot)}</b></div></section>
+  <p class="hint noprint">${t('timesHint')}</p>
+  <section class="card"><div class="att">${rows}</div></section>${printBtn()}` : empty(t('noStaff'))}`;
 }
-function vStaffMonth() {
+function periodDays(mode) {
+  if (mode === 'week') { const w = weekOf(S.sweek || (S.sweek = weekOf(todayIso())[0])); return { days: w.filter(d => workDays().includes(dt(d).getDay()) && d <= todayIso()), title: `${fmt(w[0], { day: 'numeric', month: 'short' })} – ${fmt(w[6], { day: 'numeric', month: 'short', year: 'numeric' })}` }; }
   const mo = S.smonth || (S.smonth = todayIso().slice(0, 7)), [y, mm] = mo.split('-').map(Number), last = new Date(y, mm, 0).getDate();
-  const days = Array.from({ length: last }, (_, i) => `${mo}-${pad(i + 1)}`).filter(d => workDays().includes(dt(d).getDay()) && d <= todayIso());
-  const P = people(), title = new Intl.DateTimeFormat(locale(), { month: 'long', year: 'numeric' }).format(new Date(y, mm - 1, 15));
-  const tot = { present: 0, late: 0, absent: 0, excused: 0 };
-  const rows = P.map((p, i) => { const c = { present: 0, late: 0, absent: 0, excused: 0 };
-    const cells = days.map(d => { const r = attOf(d), x = r && r.marks && r.marks[p.key]; if (x && c[x.status] != null) c[x.status]++; return `<td>${x ? `<span class="mk ${x.status}">${markSym(x.status)}</span>` : '<span class="mk e">·</span>'}</td>`; }).join('');
-    Object.keys(c).forEach(k => tot[k] += c[k]); const rec = c.present + c.late + c.absent + c.excused, rate = rec ? Math.round((c.present + c.late) / rec * 100) : null;
-    return `<tr><td class="n">${i + 1}</td><td class="nm">${esc(p.name)}<small>${esc(p.job)}</small></td>${cells}<td class="n ok">${c.present}</td><td class="n">${c.late}</td><td class="n ${c.absent ? 'hi' : ''}">${c.absent}</td><td class="n">${c.excused}</td><td class="n">${rate == null ? '—' : rate + '%'}</td></tr>`; }).join('');
-  return `${printHead(t('staffReportMonth') + ' · ' + title)}
-  <div class="dnav noprint"><button class="iconbtn" data-act="smonthStep" data-v="-1" aria-label="${t('prevMonth')}">${ic('back')}</button><b class="grow center">${title}</b><button class="iconbtn" data-act="smonthStep" data-v="1" aria-label="${t('nextMonth')}">${ic('fwd')}</button></div>
-  ${P.length ? `<section class="card"><div class="tablewrap"><table class="grid month"><thead><tr><th>#</th><th class="nm">${t('person')}</th>${days.map(d => `<th>${dayName(dt(d).getDay(), 'narrow')}<small>${dt(d).getDate()}</small></th>`).join('')}<th>${t('present')}</th><th>${t('late')}</th><th>${t('absent')}</th><th>${t('excused')}</th><th>${t('attRate')}</th></tr></thead>
-   <tbody>${rows}</tbody><tfoot><tr><td></td><td class="nm">${t('total')}</td>${days.map(() => '<td></td>').join('')}<td class="n ok">${tot.present}</td><td class="n">${tot.late}</td><td class="n">${tot.absent}</td><td class="n">${tot.excused}</td><td></td></tr></tfoot></table></div>
+  return { days: Array.from({ length: last }, (_, i) => `${mo}-${pad(i + 1)}`).filter(d => workDays().includes(dt(d).getDay()) && d <= todayIso()), title: new Intl.DateTimeFormat(locale(), { month: 'long', year: 'numeric' }).format(new Date(y, mm - 1, 15)) };
+}
+const sumUp = (days, k) => { const c = { present: 0, late: 0, absent: 0, excused: 0, min: 0 }; days.forEach(d => { const x = markOf(d, k); if (x && c[x.status] != null) c[x.status]++; const w = workMin(x); if (w > 0) c.min += w; }); return c; };
+function periodNav(mode, title) {
+  const [a, p, n] = mode === 'week' ? ['sweekStep', 'prevWeek', 'nextWeek'] : ['smonthStep', 'prevMonth', 'nextMonth'];
+  return `<div class="dnav noprint"><button class="iconbtn" data-act="${a}" data-v="-1" aria-label="${t(p)}">${ic('back')}</button><b class="grow center">${title}</b><button class="iconbtn" data-act="${a}" data-v="1" aria-label="${t(n)}">${ic('fwd')}</button></div>`;
+}
+function vStaffPeriod(mode) {
+  const { days, title } = periodDays(mode), P = people(), tot = { present: 0, late: 0, absent: 0, excused: 0, min: 0 };
+  const rows = P.map((p, i) => { const c = sumUp(days, p.key); Object.keys(tot).forEach(k => tot[k] += c[k]);
+    const cells = days.map(d => { const x = markOf(d, p.key), w = workMin(x);
+      if (!x) return '<td><span class="mk e">·</span></td>';
+      if (x.time || x.out) return `<td><div class="tc ${x.status}"><b dir="ltr">${w == null ? markSym(x.status) : w < 0 ? '!' : Math.floor(w / 60) + ':' + pad(w % 60)}</b><small dir="ltr">${esc(x.time || '?')}–${esc(x.out || '?')}</small></div></td>`;
+      return `<td><span class="mk ${x.status}">${markSym(x.status)}</span></td>`; }).join('');
+    return `<tr><td class="n">${i + 1}</td><td class="nm"><button class="lnk" data-act="sperson" data-v="${p.key}">${esc(p.name)}</button><small>${esc(p.job)}</small></td>${cells}<td class="n ok">${c.present + c.late}</td><td class="n">${c.late}</td><td class="n ${c.absent ? 'hi' : ''}">${c.absent}</td><td class="n">${c.excused}</td><td class="n hrsc">${hm(c.min)}</td></tr>`; }).join('');
+  const rep = t(mode === 'week' ? 'staffReportWeek' : 'staffReportMonth');
+  return `<div class="${mode === 'month' ? 'landscape' : ''}">${printHead(rep + ' · ' + title)}${periodNav(mode, title)}
+  ${P.length ? `<section class="card"><div class="tablewrap"><table class="grid month"><thead><tr><th>#</th><th class="nm">${t('person')}</th>${days.map(d => `<th>${dayName(dt(d).getDay(), 'short')}<small>${dt(d).getDate()}</small></th>`).join('')}<th>${t('daysPresent')}</th><th>${t('late')}</th><th>${t('absent')}</th><th>${t('excused')}</th><th>${t('totalHours')}</th></tr></thead>
+   <tbody>${rows}</tbody><tfoot><tr><td></td><td class="nm">${t('total')}</td>${days.map(() => '<td></td>').join('')}<td class="n ok">${tot.present + tot.late}</td><td class="n">${tot.late}</td><td class="n">${tot.absent}</td><td class="n">${tot.excused}</td><td class="n hrsc">${hm(tot.min)}</td></tr></tfoot></table></div>
    <div class="legend">${['present', 'late', 'absent', 'excused'].map(k => `<span><span class="mk ${k}">${markSym(k)}</span> ${t(k)}</span>`).join('')}</div></section>
-  <button class="btn wide noprint" data-act="print">${ic('copy', 18)} ${t('print')}</button>` : empty(t('noStaff'))}`;
+  <p class="hint noprint">${t('personHint')}</p>${printBtn()}` : empty(t('noStaff'))}</div>`;
+}
+function vStaffPerson() {
+  const mode = S.staffMode === 'week' ? 'week' : 'month', p = people().find(x => x.key === S.sperson);
+  if (!p) { S.sperson = null; return vStaff(); }
+  const { days, title } = periodDays(mode), c = sumUp(days, p.key);
+  const rows = days.map(d => { const x = markOf(d, p.key), w = workMin(x);
+    return `<tr><td class="nm">${fmt(d, { weekday: 'long' })}<small>${fmt(d, { day: 'numeric', month: 'short', year: 'numeric' })}</small></td><td>${x ? `<span class="mk ${x.status}">${markSym(x.status)}</span> ${t(x.status)}` : '—'}</td><td>${x && x.time ? fmtTime(x.time) : '—'}</td><td>${x && x.out ? fmtTime(x.out) : '—'}</td><td class="n hrsc ${w === -1 ? 'hi' : ''}">${w === -1 ? '!' : hm(w)}</td></tr>`; }).join('');
+  return `${printHead(t('staffReportPerson') + ' · ' + esc(p.name) + ' (' + esc(p.job) + ') · ' + title)}
+  <div class="dayhead noprint"><button class="iconbtn" data-act="sperson" data-v="" aria-label="${t('back')}">${ic('back')}</button><div class="grow"><b>${esc(p.name)}</b><span class="meta">${esc(p.job)}</span></div></div>
+  <div class="chips noprint">${[['week', 'staffWeekly'], ['month', 'staffMonthly']].map(([v, k]) => `<button class="${mode === v ? 'on' : ''}" data-act="staffMode" data-v="${v}" data-keep="1">${t(k)}</button>`).join('')}</div>
+  ${periodNav(mode, title)}
+  <section class="card stats4"><div><b>${c.present + c.late}</b><span>${t('daysPresent')}</span></div><div><b>${c.late}</b><span>${t('late')}</span></div><div><b class="${c.absent ? 'hi' : ''}">${c.absent}</b><span>${t('absent')}</span></div><div><b>${hm(c.min)}</b><span>${t('totalHours')}</span></div></section>
+  <section class="card"><div class="tablewrap"><table class="grid plist"><thead><tr><th class="nm">${t('dateCol')}</th><th>${t('status')}</th><th>${t('checkIn')}</th><th>${t('checkOut')}</th><th>${t('workHours')}</th></tr></thead>
+  <tbody>${rows || `<tr><td colspan="5">—</td></tr>`}</tbody><tfoot><tr><td class="nm" colspan="4">${t('totalHours')}</td><td class="n hrsc">${hm(c.min)}</td></tr></tfoot></table></div></section>${printBtn()}`;
 }
 function sheetStaffForm(id) {
   const x = id ? S.staff.find(s => s.id === id) : null;
@@ -478,12 +517,18 @@ async function saveStaff(f, id) {
   else await setDoc(doc(collection(db, instPath('staff'))), { ...data, active: true, createdAt: new Date().toISOString() });
   S.sheet = null; toast(t('saved'));
 }
+const writeMarks = (d, patch) => setDoc(doc(db, instPath('staffAtt/' + d)), { date: d, marks: patch }, { mergeFields: ['date', ...Object.keys(patch).map(k => 'marks.' + k)] });
 async function markStaff(keys, status) {
-  const d = S.sday, rec = attOf(d), m = (rec && rec.marks) || {}, patch = {}, fields = [];
-  keys.forEach(k => { const old = m[k] || {}, x = { status };
-    if (status === 'present' || status === 'late') { const tm = old.time || (d === todayIso() ? nowHM() : ''); if (tm) x.time = tm; }
-    patch[k] = x; fields.push('marks.' + k); });
-  await setDoc(doc(db, instPath('staffAtt/' + d)), { date: d, marks: patch }, { mergeFields: ['date', ...fields] });
+  const d = S.sday, patch = {};
+  keys.forEach(k => { const old = markOf(d, k) || {}, x = { status };
+    if (status === 'present' || status === 'late') { const tm = old.time || (d === todayIso() ? nowHM() : ''); if (tm) x.time = tm; if (old.out) x.out = old.out; }
+    patch[k] = x; });
+  await writeMarks(d, patch);
+}
+async function setStaffTime(k, f, val) {
+  const d = S.sday, old = markOf(d, k) || {}, x = { ...old, status: old.status === 'late' ? 'late' : 'present' };
+  if (val) x[f] = val; else delete x[f];
+  await writeMarks(d, { [k]: x });
 }
 
 /* ───────────── settings ───────────── */
@@ -660,7 +705,9 @@ document.addEventListener('click', async e => {
       case 'dayToday': S.day = nearDay(gById(S.gid), todayIso(), -1); S.open = null; render(); scrollTo({ top: 0, behavior: 'smooth' }); break;
       case 'pickDay': S.day = v; S.open = null; render(); scrollTo({ top: 0, behavior: 'smooth' }); break;
       case 'weekStep': { const g = gById(S.gid); S.day = nearDay(g, addDays(weekOf(S.day)[0], +v), 1); S.open = null; render(); break; }
-      case 'staffMode': S.staffMode = v; render(); break;
+      case 'staffMode': S.staffMode = v; if (!el.dataset.keep) S.sperson = null; render(); break;
+      case 'sperson': S.sperson = v || null; scrollTo(0, 0); render(); break;
+      case 'sweekStep': S.sweek = addDays(S.sweek, 7 * v); render(); break;
       case 'staffForm': openSheet({ k: 'staffForm', id: v || null }); break;
       case 'smark': await markStaff([v], el.dataset.st); break;
       case 'sAllPresent': { const r = attOf(S.sday), m = (r && r.marks) || {}; const ks = people().map(p => p.key).filter(k => !m[k]); if (ks.length) await markStaff(ks, 'present'); break; }
@@ -685,6 +732,8 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'sday' && e.target.value) { S.sday = e.target.value; render(); }
+  if (e.target.dataset.tin != null) setStaffTime(e.target.dataset.tin, 'time', e.target.value).catch(fail);
+  if (e.target.dataset.tout != null) setStaffTime(e.target.dataset.tout, 'out', e.target.value).catch(fail);
   if (e.target.name === 'sid') { e.target.closest('.pick').classList.toggle('on', e.target.checked); const c = $('selCount'); if (c) c.textContent = document.querySelectorAll('[name=sid]:checked').length; }
 });
 document.addEventListener('submit', async e => {
