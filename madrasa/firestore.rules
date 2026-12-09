@@ -1,0 +1,97 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function isAdmin() { return signedIn() && exists(/databases/$(db)/documents/admins/$(uid())); }
+    function memPath(i) { return /databases/$(db)/documents/institutions/$(i)/members/$(uid()); }
+    function mem(i) { return get(memPath(i)).data; }
+    function isMember(i) { return signedIn() && exists(memPath(i)) && mem(i).active == true; }
+    function isManager(i) { return isMember(i) && mem(i).role in ['director', 'admin']; }
+    function isDirector(i) { return isMember(i) && mem(i).role == 'director'; }
+    function isTeacher(i) { return isMember(i) && mem(i).role == 'teacher'; }
+    function myTid(i) { return mem(i).teacherId; }
+    function inst(i) { return get(/databases/$(db)/documents/institutions/$(i)).data; }
+
+    // Platform owners: created by hand in the Firebase console only.
+    match /admins/{u} {
+      allow get: if signedIn() && uid() == u;
+      allow list, write: if false;
+    }
+
+    // A director asks for a new institution; the platform owner approves it.
+    match /applications/{u} {
+      allow get: if signedIn() && (uid() == u || isAdmin());
+      allow list: if isAdmin();
+      allow create: if signedIn() && uid() == u
+        && request.resource.data.status == 'pending'
+        && !('instId' in request.resource.data)
+        && request.resource.data.instName is string && request.resource.data.instName.size() > 1 && request.resource.data.instName.size() <= 120
+        && request.resource.data.type in ['quran', 'school'];
+      allow update: if isAdmin()
+        || (signedIn() && uid() == u && resource.data.status == 'pending'
+            && request.resource.data.status == 'pending' && !('instId' in request.resource.data));
+      allow delete: if isAdmin();
+    }
+
+    // Institution code -> id, read one at a time for teacher sign-in.
+    match /codes/{code} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isAdmin();
+    }
+
+    // "INSTCODE_TEACHERCODE" -> sign-in e-mail of that teacher account.
+    match /logins/{key} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isManager(request.resource.data.instId)
+        && key.split('_')[0] == inst(request.resource.data.instId).code;
+      allow delete: if isManager(resource.data.instId);
+    }
+
+    match /institutions/{i} {
+      allow get: if isMember(i) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin();
+      allow update: if isAdmin()
+        || (isDirector(i) && request.resource.data.code == resource.data.code
+            && request.resource.data.status == resource.data.status);
+      allow delete: if false;
+
+      match /members/{m} {
+        allow get: if signedIn() && (uid() == m || isManager(i) || isAdmin());
+        allow list: if isManager(i) || isAdmin();
+        allow create, update: if isAdmin()
+          || (isDirector(i) && request.resource.data.role in ['teacher', 'admin'] && m != uid())
+          || (isManager(i) && request.resource.data.role == 'teacher' && (resource == null || resource.data.role == 'teacher'));
+        allow delete: if isAdmin()
+          || (isDirector(i) && resource.data.role != 'director')
+          || (isManager(i) && resource.data.role == 'teacher');
+      }
+      match /teachers/{t} {
+        allow read: if isManager(i) || (isTeacher(i) && myTid(i) == t);
+        allow write: if isManager(i);
+      }
+      match /students/{s} {
+        allow read: if isManager(i) || (isTeacher(i) && myTid(i) in resource.data.teacherIds);
+        allow write: if isManager(i);
+      }
+      match /groups/{g} {
+        allow read: if isManager(i) || (isTeacher(i) && resource.data.teacherId == myTid(i));
+        allow write: if isManager(i);
+      }
+      match /sessions/{s} {
+        allow read: if isManager(i) || (isTeacher(i) && resource.data.teacherId == myTid(i));
+        allow create: if isManager(i)
+          || (isTeacher(i) && request.resource.data.teacherId == myTid(i)
+              && get(/databases/$(db)/documents/institutions/$(i)/groups/$(request.resource.data.groupId)).data.teacherId == myTid(i));
+        allow update: if isManager(i)
+          || (isTeacher(i) && resource.data.teacherId == myTid(i) && request.resource.data.teacherId == myTid(i)
+              && request.resource.data.groupId == resource.data.groupId
+              && get(/databases/$(db)/documents/institutions/$(i)/groups/$(request.resource.data.groupId)).data.teacherId == myTid(i));
+        allow delete: if isManager(i);
+      }
+    }
+  }
+}

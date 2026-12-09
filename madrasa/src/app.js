@@ -1,0 +1,640 @@
+import { t, setLang, getLang, savedLang, LANGS, locale } from './i18n.js';
+import { auth, db, createAccount } from './fb.js';
+import { SUR, AY } from './quran.js';
+import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail, updatePassword } from 'firebase/auth';
+import { doc, getDoc, setDoc, updateDoc, collection, query, where, onSnapshot, writeBatch } from 'firebase/firestore';
+
+/* ───────────── helpers ───────────── */
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const dt = s => new Date(s + 'T12:00:00');
+const addDays = (s, n) => { const d = dt(s); d.setDate(d.getDate() + n); return iso(d); };
+const todayIso = () => iso(new Date());
+const fmt = (s, o) => new Intl.DateTimeFormat(locale(), o).format(dt(s));
+const dayName = (dow, w = 'long') => new Intl.DateTimeFormat(locale(), { weekday: w }).format(new Date(2024, 0, 7 + dow, 12));
+const fmtTime = v => { if (!v) return ''; const [h, m] = v.split(':').map(Number); return new Intl.DateTimeFormat(locale(), { hour: 'numeric', minute: '2-digit' }).format(new Date(2024, 0, 1, h, m)); };
+const rid = () => Math.random().toString(36).slice(2, 10);
+const genPass = () => String(Math.floor(100000 + Math.random() * 900000));
+const uniq = a => [...new Set(a)];
+const ALPH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const genCode = () => Array.from({ length: 5 }, () => ALPH[Math.floor(Math.random() * ALPH.length)]).join('');
+const errMsg = e => {
+  const c = (e && (e.code || e.message)) || '';
+  if (/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c)) return t('errLogin');
+  if (/email-already-in-use/.test(c)) return t('errEmailUsed');
+  if (/weak-password/.test(c)) return t('errWeakPass');
+  if (/permission-denied/.test(c)) return t('errDenied');
+  if (/unavailable|network/.test(c)) return t('errOffline');
+  if (/requires-recent-login/.test(c)) return t('reauthNeeded');
+  return t('errGeneric');
+};
+
+const I = {
+  home: '<path d="M4 11l8-7 8 7v8a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1z"/>',
+  users: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14.2c2.3.2 3.9 1.8 4.5 4.8"/>',
+  teacher: '<circle cx="12" cy="7.5" r="3.3"/><path d="M5 20c.8-4 3.6-6.2 7-6.2s6.2 2.2 7 6.2"/>',
+  book: '<path d="M4 5.5C6.5 4 9.5 4 12 5.8 14.5 4 17.5 4 20 5.5V19c-2.5-1.5-5.5-1.5-8 .3-2.5-1.8-5.5-1.8-8-.3z"/><path d="M12 5.8v13.5"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M4.2 7l2.6 1.5M17.2 15.5l2.6 1.5M4.2 17l2.6-1.5M17.2 8.5l2.6-1.5"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17M12 3.5c-2.5 2.6-2.5 14.4 0 17"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  back: '<path d="M15 6l-6 6 6 6"/>', fwd: '<path d="M9 6l6 6-6 6"/>', search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+  out: '<path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3M10 16l-4-4 4-4M6 12h10"/>', dots: '<circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/>',
+  copy: '<rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a1 1 0 011-1h9"/>', key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2 2"/>',
+  cal: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>', shield: '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/>',
+};
+const ic = (n, s = 20) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
+
+/* ───────────── state ───────────── */
+const S = {
+  screen: 'boot', user: null, role: null, instId: null, inst: null, me: null, teacherId: null,
+  students: [], teachers: [], groups: [], sessions: [], apps: [], insts: [],
+  tab: 'home', gid: null, day: todayIso(), open: null, sheet: null, err: '', q: '', fstatus: 'active', toast: '', busy: false,
+  subs: [],
+};
+const stop = () => { S.subs.forEach(u => { try { u(); } catch (e) {} }); S.subs = []; };
+let toastT;
+const toast = m => { S.toast = m; renderToast(); clearTimeout(toastT); toastT = setTimeout(() => { S.toast = ''; renderToast(); }, 2600); };
+const isManager = () => S.role === 'director' || S.role === 'admin_staff';
+const instPath = p => `institutions/${S.instId}/${p}`;
+const activeStudents = () => S.students.filter(s => (s.status || 'active') === 'active');
+const tById = id => S.teachers.find(x => x.id === id);
+const sById = id => S.students.find(x => x.id === id);
+const gById = id => S.groups.find(x => x.id === id);
+const workDays = () => (S.inst && S.inst.workDays) || [6, 0, 1, 2, 3];
+const weekStart = () => (S.inst && S.inst.weekStart != null ? S.inst.weekStart : 6);
+const weekOf = s => { const d = dt(s), back = (d.getDay() - weekStart() + 7) % 7; const a = addDays(s, -back); return Array.from({ length: 7 }, (_, i) => addDays(a, i)); };
+const sessionOf = (gid, day) => S.sessions.find(x => x.groupId === gid && x.date === day);
+
+/* ───────────── boot & auth ───────────── */
+setLang(savedLang() || 'ar');
+S.screen = savedLang() ? 'role' : 'lang';
+
+onAuthStateChanged(auth, async user => {
+  stop();
+  S.user = user; S.role = null; S.instId = null; S.inst = null; S.me = null; S.gid = null; S.sheet = null;
+  if (!user) { if (S.screen === 'boot' || S.screen === 'main' || S.screen === 'admin' || S.screen === 'pending' || S.screen === 'loading') S.screen = 'role'; render(); return; }
+  S.screen = 'loading'; render();
+  try { await resolveRole(user); } catch (e) { console.error(e); S.err = errMsg(e); S.screen = 'role'; await signOut(auth); }
+  render();
+});
+
+async function resolveRole(user) {
+  const adm = await getDoc(doc(db, 'admins', user.uid)).catch(() => null);
+  if (adm && adm.exists()) { S.role = 'owner'; S.screen = 'admin'; listenAdmin(); return; }
+  let instId = null; try { instId = localStorage.getItem('instId'); } catch (e) {}
+  const app = await getDoc(doc(db, 'applications', user.uid)).catch(() => null);
+  if (app && app.exists()) {
+    const a = app.data();
+    if (a.status === 'pending' || a.status === 'rejected') { S.app = a; S.screen = 'pending'; return; }
+    if (a.instId) instId = a.instId;
+  }
+  if (!instId) throw { code: 'invalid-credential' };
+  const m = await getDoc(doc(db, `institutions/${instId}/members/${user.uid}`));
+  if (!m.exists()) throw { code: 'invalid-credential' };
+  const me = m.data();
+  if (!me.active) { S.err = t('errInactive'); await signOut(auth); return; }
+  S.me = me; S.instId = instId;
+  try { localStorage.setItem('instId', instId); } catch (e) {}
+  S.role = me.role === 'teacher' ? 'teacher' : me.role === 'admin' ? 'admin_staff' : 'director';
+  S.teacherId = me.teacherId || null;
+  S.tab = 'home'; S.day = todayIso(); S.screen = 'main';
+  listenInst();
+}
+
+function listenInst() {
+  const sub = (q, k, after) => S.subs.push(onSnapshot(q, sn => { S[k] = sn.docs.map(d => ({ id: d.id, ...d.data() })); after && after(); render(); }, e => { console.error(k, e); S.err = errMsg(e); render(); }));
+  S.subs.push(onSnapshot(doc(db, 'institutions', S.instId), d => { S.inst = d.exists() ? { id: d.id, ...d.data() } : null; render(); }, e => console.error(e)));
+  if (S.role === 'teacher') {
+    sub(query(collection(db, instPath('groups')), where('teacherId', '==', S.teacherId)), 'groups');
+    sub(query(collection(db, instPath('students')), where('teacherIds', 'array-contains', S.teacherId)), 'students');
+    sub(query(collection(db, instPath('sessions')), where('teacherId', '==', S.teacherId)), 'sessions');
+    S.subs.push(onSnapshot(doc(db, instPath('teachers/' + S.teacherId)), d => { S.myTeacher = d.exists() ? d.data() : null; render(); }, () => {}));
+  } else {
+    sub(collection(db, instPath('students')), 'students');
+    sub(collection(db, instPath('teachers')), 'teachers');
+    sub(collection(db, instPath('groups')), 'groups');
+    sub(query(collection(db, instPath('sessions')), where('date', '>=', addDays(todayIso(), -150))), 'sessions');
+  }
+}
+function listenAdmin() {
+  S.subs.push(onSnapshot(collection(db, 'applications'), sn => { S.apps = sn.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, e => console.error(e)));
+  S.subs.push(onSnapshot(collection(db, 'institutions'), sn => { S.insts = sn.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, e => console.error(e)));
+}
+
+/* ───────────── shared pieces ───────────── */
+const logo = (s = 40) => `<img class="logo" src="logo-192.png" alt="" width="${s}" height="${s}">`;
+const field = (label, input, hint = '') => `<label class="fl"><span>${label}${hint ? ` <i>${hint}</i>` : ''}</span>${input}</label>`;
+const inp = (name, val = '', attrs = '') => `<input name="${name}" value="${esc(val)}" ${attrs}>`;
+const langBtn = () => `<button class="iconbtn" data-act="langSheet" aria-label="${t('language')}">${ic('globe')}<span>${LANGS[getLang()].name}</span></button>`;
+const errBox = () => S.err ? `<div class="msg bad" role="alert">${esc(S.err)}</div>` : '';
+const empty = (title, body = '') => `<div class="empty"><b>${title}</b>${body ? `<p>${body}</p>` : ''}</div>`;
+const pill = (txt, cls = '') => `<span class="pill ${cls}">${esc(txt)}</span>`;
+const STL = { present: 'present', late: 'late', absent: 'absent', excused: 'excused' };
+const MK = { present: '✓', late: 'L', absent: '✗', excused: 'E' };
+const markSym = st => getLang() === 'ar' ? ({ present: '✓', late: 'م', absent: '✗', excused: 'ع' })[st] : MK[st];
+const GR = [['excellent', 'gExcellent'], ['good', 'gGood'], ['redo', 'gRedo']];
+
+/* ───────────── public screens ───────────── */
+function vLang() {
+  return `<main class="auth"><div class="brandbig">${logo(76)}<h1>${t('app')}</h1><p>${t('tagline')}</p></div>
+  <section class="card"><h2 class="h2">${t('chooseLang')}</h2><div class="choices">
+  ${Object.entries(LANGS).map(([k, v]) => `<button class="choice" data-act="pickLang" data-v="${k}" lang="${k}"><b>${v.name}</b></button>`).join('')}</div></section></main>`;
+}
+function vRole() {
+  return `<main class="auth"><div class="toprow">${langBtn()}</div><div class="brandbig">${logo(76)}<h1>${t('app')}</h1><p>${t('tagline')}</p></div>${errBox()}
+  <section class="card"><h2 class="h2">${t('chooseRole')}</h2><div class="roles">
+   <button class="role" data-act="go" data-v="dirLogin">${ic('shield', 28)}<b>${t('roleDirector')}</b><span>${t('roleDirectorHint')}</span></button>
+   <button class="role" data-act="go" data-v="tLogin">${ic('teacher', 28)}<b>${t('roleTeacher')}</b><span>${t('roleTeacherHint')}</span></button>
+  </div></section></main>`;
+}
+const authHead = title => `<main class="auth"><div class="toprow"><button class="iconbtn" data-act="go" data-v="role">${ic('back')}<span>${t('back')}</span></button>${langBtn()}</div><div class="brandbig sm">${logo(56)}<h1>${title}</h1></div>${errBox()}`;
+function vDirLogin() {
+  return authHead(t('dirLogin')) + `<form class="card form" data-form="dirLogin">
+   ${field(t('email'), inp('email', '', 'type="email" autocomplete="email" required dir="ltr"'))}
+   ${field(t('password'), inp('password', '', 'type="password" autocomplete="current-password" required minlength="6" dir="ltr"'))}
+   <button class="btn primary wide" ${S.busy ? 'disabled' : ''}>${t('signIn')}</button>
+   <button type="button" class="link" data-act="forgot">${t('forgot')}</button></form>
+   <button class="btn ghost wide" data-act="go" data-v="dirSignup">${t('noAccount')}</button></main>`;
+}
+function vDirSignup() {
+  return authHead(t('dirSignup')) + `<form class="card form" data-form="dirSignup">
+   ${field(t('instName'), inp('instName', '', 'required maxlength="120"'))}
+   ${field(t('instType'), `<div class="seg">${[['quran', 'typeQuran'], ['school', 'typeSchool']].map(([v, k], i) => `<label><input type="radio" name="type" value="${v}" ${i ? '' : 'checked'}><span>${t(k)}</span></label>`).join('')}</div>`)}
+   <div class="two">${field(t('country'), inp('country', 'The Gambia', 'maxlength="60"'))}${field(t('city'), inp('city', '', 'maxlength="60"'))}</div>
+   ${field(t('directorName'), inp('name', '', 'required maxlength="80" autocomplete="name"'))}
+   ${field(t('phone'), inp('phone', '', 'type="tel" maxlength="30" dir="ltr" autocomplete="tel"'))}
+   ${field(t('email'), inp('email', '', 'type="email" required autocomplete="email" dir="ltr"'))}
+   ${field(t('password'), inp('password', '', 'type="password" required minlength="6" autocomplete="new-password" dir="ltr"'))}
+   <button class="btn primary wide" ${S.busy ? 'disabled' : ''}>${t('signUp')}</button></form>
+   <button class="btn ghost wide" data-act="go" data-v="dirLogin">${t('haveAccount')}</button></main>`;
+}
+function vTLogin() {
+  return authHead(t('tLogin')) + `<form class="card form" data-form="tLogin"><p class="note">${t('tLoginHint')}</p>
+   ${field(t('instCode'), inp('inst', '', 'required autocapitalize="characters" autocomplete="organization" dir="ltr" class="code"'))}
+   ${field(t('teacherCode'), inp('code', '', 'required autocapitalize="characters" autocomplete="username" dir="ltr" class="code"'))}
+   ${field(t('password'), inp('password', '', 'type="password" required autocomplete="current-password" dir="ltr" inputmode="numeric"'))}
+   <button class="btn primary wide" ${S.busy ? 'disabled' : ''}>${t('signIn')}</button></form></main>`;
+}
+function vPending() {
+  const a = S.app || {}, rej = a.status === 'rejected';
+  return `<main class="auth"><div class="toprow">${langBtn()}</div><div class="brandbig sm">${logo(56)}</div>
+  <section class="card center"><h2 class="h2">${rej ? t('rejectedTitle') : t('pendingTitle')}</h2><p>${rej ? t('rejectedBody') : t('pendingBody', { name: esc(a.instName) })}</p>
+  <button class="btn" data-act="signOut">${ic('out')} ${t('signOut')}</button></section></main>`;
+}
+
+/* ───────────── platform owner ───────────── */
+function vAdmin() {
+  const pend = S.apps.filter(a => a.status === 'pending');
+  return `<div class="shell"><header class="bar">${logo(34)}<div class="bt"><b>${t('adminTitle')}</b><span>${t('app')}</span></div>${langBtn()}<button class="iconbtn" data-act="signOut" aria-label="${t('signOut')}">${ic('out')}</button></header>
+  <main class="page">${errBox()}<h2 class="h2">${t('applications')} <small>${pend.length}</small></h2>
+  ${pend.length ? pend.map(a => `<article class="card app"><b class="big">${esc(a.instName)}</b><div class="meta">${t(a.type === 'school' ? 'typeSchool' : 'typeQuran')} · ${esc(a.city || '')} ${esc(a.country || '')}</div>
+   <div class="meta">${esc(a.name)} · <span dir="ltr">${esc(a.phone || '')}</span> · <span dir="ltr">${esc(a.email || '')}</span></div>
+   <div class="acts"><button class="btn primary" data-act="approve" data-v="${a.id}">${ic('check')} ${t('approve')}</button><button class="btn" data-act="rejectApp" data-v="${a.id}">${ic('x')} ${t('reject')}</button></div></article>`).join('') : `<p class="note">${t('noApplications')}</p>`}
+  <h2 class="h2">${t('institutions')} <small>${S.insts.length}</small></h2>
+  <div class="list">${S.insts.map(i => `<div class="row"><div class="av">${esc((i.name || '?').trim()[0])}</div><div class="grow"><b>${esc(i.name)}</b><span class="meta">${t(i.type === 'school' ? 'typeSchool' : 'typeQuran')} · ${esc(i.city || '')}</span></div><code class="code">${esc(i.code)}</code></div>`).join('')}</div>
+  </main></div>`;
+}
+async function approve(id) {
+  const a = S.apps.find(x => x.id === id); if (!a) return;
+  let code; for (let k = 0; k < 8; k++) { code = genCode(); const c = await getDoc(doc(db, 'codes', code)); if (!c.exists()) break; }
+  const ref = doc(collection(db, 'institutions')), school = a.type === 'school';
+  const b = writeBatch(db);
+  b.set(ref, { name: a.instName, type: a.type, code, status: 'active', city: a.city || '', country: a.country || '', workDays: school ? [1, 2, 3, 4, 5] : [6, 0, 1, 2, 3], weekStart: school ? 1 : 6, directorUid: id, createdAt: new Date().toISOString() });
+  b.set(doc(db, 'codes', code), { instId: ref.id });
+  b.set(doc(db, `institutions/${ref.id}/members/${id}`), { role: 'director', active: true, name: a.name || '' });
+  b.update(doc(db, 'applications', id), { status: 'approved', instId: ref.id, code });
+  await b.commit();
+  toast(t('approvedMsg', { code }));
+}
+
+/* ───────────── main shell ───────────── */
+function tabsFor() {
+  return S.role === 'teacher'
+    ? [['home', 'book', 'navMyClasses'], ['settings', 'gear', 'navSettings']]
+    : [['home', 'home', 'navHome'], ['students', 'users', 'navStudents'], ['teachers', 'teacher', 'navTeachers'], ['groups', 'book', 'navGroups'], ['settings', 'gear', 'navSettings']];
+}
+function vMain() {
+  if (!S.inst) return `<div class="center pad">${t('loading')}</div>`;
+  const tabs = tabsFor();
+  let body;
+  if (S.gid && gById(S.gid)) body = vDay();
+  else if (S.role === 'teacher') body = S.tab === 'settings' ? vSettings() : vTeacherHome();
+  else body = { home: vDash, students: vStudents, teachers: vTeachers, groups: vGroups, settings: vSettings }[S.tab]();
+  const sub = S.role === 'teacher' ? (S.myTeacher ? S.myTeacher.name : '') : t(S.inst.type === 'school' ? 'typeSchool' : 'typeQuran');
+  return `<div class="shell"><header class="bar">${logo(34)}<div class="bt"><b>${esc(S.inst.name)}</b><span>${esc(sub)}</span></div>${langBtn()}</header>
+  <nav class="tabs" aria-label="${t('app')}">${tabs.map(([k, i, l]) => `<button data-act="tab" data-v="${k}" aria-current="${S.tab === k && !S.gid ? 'page' : 'false'}">${ic(i, 22)}<span>${t(l)}</span></button>`).join('')}</nav>
+  <main class="page">${errBox()}${body}</main></div>`;
+}
+
+/* ───────────── director: dashboard ───────────── */
+function vDash() {
+  const st = activeStudents(), td = todayIso(), dow = dt(td).getDay();
+  const todays = S.groups.filter(g => (g.days || []).includes(dow)).sort((a, b) => String(a.start || '').localeCompare(String(b.start || '')));
+  const cnt = { present: 0, late: 0, absent: 0, excused: 0 };
+  S.sessions.filter(x => x.date === td).forEach(x => Object.values(x.marks || {}).forEach(m => { if (cnt[m.status] != null) cnt[m.status]++; }));
+  const tot = cnt.present + cnt.late + cnt.absent + cnt.excused;
+  const stat = (n, l, ico) => `<div class="stat">${ic(ico, 22)}<b>${n}</b><span>${l}</span></div>`;
+  const fresh = !S.students.length || !S.teachers.length || !S.groups.length;
+  return `<section class="hero"><div><span>${t('instCodeIs')}</span><b class="code big" dir="ltr">${esc(S.inst.code)}</b><p>${t('instCodeHint')}</p></div><button class="btn light" data-act="copy" data-v="${esc(S.inst.code)}">${ic('copy', 18)} ${t('copy')}</button></section>
+  ${fresh ? `<section class="card"><h3 class="h3">${t('startHere')}</h3><ol class="steps">
+    <li class="${S.students.length ? 'done' : ''}"><button data-act="tab" data-v="students">${t('step1')}</button></li>
+    <li class="${S.teachers.length ? 'done' : ''}"><button data-act="tab" data-v="teachers">${t('step2')}</button></li>
+    <li class="${S.groups.length ? 'done' : ''}"><button data-act="tab" data-v="groups">${t('step3')}</button></li></ol></section>` : ''}
+  <div class="stats">${stat(st.length, t('dashStudents'), 'users')}${stat(S.teachers.filter(x => x.active !== false).length, t('dashTeachers'), 'teacher')}${stat(S.groups.filter(g => g.kind === 'halaqa').length, t('dashHalaqas'), 'book')}${stat(S.groups.filter(g => g.kind === 'class').length, t('dashClasses'), 'cal')}</div>
+  <section class="card"><h3 class="h3">${t('dashToday')} <small>${fmt(td, { weekday: 'long', day: 'numeric', month: 'long' })}</small></h3>
+   <div class="bar4">${['present', 'late', 'absent', 'excused'].map(k => `<i class="${k}" style="flex:${cnt[k] || 0}"></i>`).join('')}${tot ? '' : '<i class="none" style="flex:1"></i>'}</div>
+   <div class="legend">${['present', 'late', 'absent', 'excused'].map(k => `<span><i class="dot ${k}"></i>${t(k)} <b>${cnt[k]}</b></span>`).join('')}</div></section>
+  <section class="card"><h3 class="h3">${t('todaySchedule')}</h3>
+   ${todays.length ? `<div class="list">${todays.map(g => { const s = sessionOf(g.id, td), n = s ? Object.keys(s.marks || {}).length : 0, tt = tById(g.teacherId);
+     return `<button class="row" data-act="openGroup" data-v="${g.id}"><div class="av ${g.kind}">${ic(g.kind === 'class' ? 'cal' : 'book', 18)}</div><div class="grow"><b>${esc(gTitle(g))}</b><span class="meta">${esc(tt ? tt.name : '—')}${g.start ? ' · ' + fmtTime(g.start) : ''}</span></div>${n ? pill(t('tallyOf', { a: n, b: (g.studentIds || []).length }), 'ok') : pill(t('notRecorded'), 'none')}</button>`; }).join('')}</div>` : `<p class="note">${t('noLessonsToday')}</p>`}
+  </section>`;
+}
+const gTitle = g => g.kind === 'class' ? [g.subject, g.name].filter(Boolean).join(' · ') : g.name;
+
+/* ───────────── director: students ───────────── */
+function vStudents() {
+  const q = S.q.trim().toLowerCase();
+  const L = S.students.filter(s => S.fstatus === 'all' || (s.status || 'active') === S.fstatus)
+    .filter(s => !q || String(s.name).toLowerCase().includes(q) || String(s.regNo || '').toLowerCase().includes(q))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name), locale()));
+  return `<div class="sec"><h2 class="h2">${t('students')} <small>${activeStudents().length}</small></h2><button class="btn primary" data-act="studentForm">${ic('plus', 18)} ${t('addStudent')}</button></div>
+  <div class="searchbox">${ic('search', 18)}<input id="q" value="${esc(S.q)}" placeholder="${t('searchStudents')}" aria-label="${t('search')}"></div>
+  <div class="chips">${[['active', 'stActive'], ['inactive', 'stInactive'], ['left', 'stLeft'], ['all', 'all']].map(([v, k]) => `<button class="${S.fstatus === v ? 'on' : ''}" data-act="fstatus" data-v="${v}">${t(k)}</button>`).join('')}</div>
+  ${L.length ? `<div class="list">${L.map(s => { const gs = (s.groupIds || []).map(gById).filter(Boolean);
+    return `<button class="row" data-act="studentView" data-v="${s.id}"><div class="av">${esc(String(s.name).trim()[0] || '?')}</div><div class="grow"><b>${esc(s.name)}</b><span class="meta"><span dir="ltr">${esc(s.regNo || '')}</span>${gs.length ? ' · ' + gs.map(g => esc(gTitle(g))).join('، ') : ''}</span></div>${(s.status || 'active') !== 'active' ? pill(t(s.status === 'left' ? 'stLeft' : 'stInactive'), 'none') : ''}</button>`; }).join('')}</div>` : empty(t('noStudents'))}`;
+}
+function sheetStudentForm(id) {
+  const s = id ? sById(id) : null, d = s || { regDate: todayIso(), joinDate: todayIso(), status: 'active' };
+  return `<form class="form" data-form="student" data-id="${id || ''}"><h2 class="h2">${s ? t('editStudent') : t('addStudent')}</h2>
+   ${field(t('fullName'), inp('name', d.name, 'required maxlength="100"'))}
+   <div class="two">${field(t('regDate'), inp('regDate', d.regDate, 'type="date"'))}${field(t('joinDate'), inp('joinDate', d.joinDate, 'type="date"'))}</div>
+   ${field(t('phone'), inp('phone', d.phone, 'type="tel" dir="ltr" maxlength="30"'), t('optional'))}
+   ${field(t('guardianName'), inp('guardianName', d.guardianName, 'maxlength="100"'), t('optional'))}
+   ${field(t('guardianPhone'), inp('guardianPhone', d.guardianPhone, 'type="tel" dir="ltr" maxlength="30"'), t('optional'))}
+   ${field(t('address'), inp('address', d.address, 'maxlength="200"'), t('optional'))}
+   ${field(t('notes'), `<textarea name="notes" rows="2" maxlength="500">${esc(d.notes)}</textarea>`, t('optional'))}
+   ${s ? field(t('status'), `<select name="status">${[['active', 'stActive'], ['inactive', 'stInactive'], ['left', 'stLeft']].map(([v, k]) => `<option value="${v}" ${d.status === v ? 'selected' : ''}>${t(k)}</option>`).join('')}</select>`) : ''}
+   <div class="acts"><button class="btn primary">${ic('check', 18)} ${t('save')}</button><button type="button" class="btn" data-act="closeSheet">${t('cancel')}</button></div></form>`;
+}
+function sheetStudentView(id) {
+  const s = sById(id); if (!s) return '';
+  const gs = (s.groupIds || []).map(gById).filter(Boolean);
+  const marks = S.sessions.filter(x => x.marks && x.marks[id]).sort((a, b) => b.date.localeCompare(a.date));
+  const c = { present: 0, late: 0, absent: 0, excused: 0 }; marks.forEach(x => { const m = x.marks[id]; if (c[m.status] != null) c[m.status]++; });
+  const kv = (k, v, ltr) => v ? `<div class="kv"><span>${t(k)}</span><b ${ltr ? 'dir="ltr"' : ''}>${esc(v)}</b></div>` : '';
+  return `<div class="profile"><div class="av xl">${esc(String(s.name).trim()[0] || '?')}</div><h2 class="h2">${esc(s.name)}</h2><div class="meta"><span dir="ltr">${esc(s.regNo || '')}</span> · ${t(s.status === 'left' ? 'stLeft' : s.status === 'inactive' ? 'stInactive' : 'stActive')}</div></div>
+   <div class="kvs">${kv('regDate', s.regDate && fmt(s.regDate, { dateStyle: 'medium' }))}${kv('joinDate', s.joinDate && fmt(s.joinDate, { dateStyle: 'medium' }))}${kv('phone', s.phone, 1)}${kv('guardianName', s.guardianName)}${kv('guardianPhone', s.guardianPhone, 1)}${kv('address', s.address)}${kv('notes', s.notes)}</div>
+   <h3 class="h3">${t('groupsOfStudent')}</h3>${gs.length ? `<div class="tags">${gs.map(g => pill(gTitle(g) + ' · ' + ((tById(g.teacherId) || {}).name || ''), g.kind)).join('')}</div>` : `<p class="note">${t('notAssigned')}</p>`}
+   <h3 class="h3">${t('studentHistory')}</h3><div class="legend">${['present', 'late', 'absent', 'excused'].map(k => `<span><i class="dot ${k}"></i>${t(k)} <b>${c[k]}</b></span>`).join('')}</div>
+   ${marks.length ? `<div class="hist">${marks.slice(0, 12).map(x => { const m = x.marks[id], g = gById(x.groupId); return `<div class="hrow"><span class="mk ${m.status}">${markSym(m.status)}</span><span class="grow">${fmt(x.date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${esc(g ? gTitle(g) : '')}${m.hifz && m.hifz.surah ? ` · ${SUR[m.hifz.surah - 1]} ${esc(m.hifz.from)}–${esc(m.hifz.to)}` : ''}${m.grade ? ' · ' + t(GR.find(x => x[0] === m.grade)?.[1] || '') : ''}${m.reason ? ' · ' + esc(m.reason) : ''}</span></div>`; }).join('')}</div>` : ''}
+   <div class="acts"><button class="btn primary" data-act="studentForm" data-v="${id}">${t('edit')}</button><button class="btn" data-act="closeSheet">${t('close')}</button></div>`;
+}
+async function saveStudent(f, id) {
+  const v = Object.fromEntries(new FormData(f));
+  const data = { name: v.name.trim(), regDate: v.regDate || '', joinDate: v.joinDate || '', phone: v.phone.trim(), guardianName: v.guardianName.trim(), guardianPhone: v.guardianPhone.trim(), address: v.address.trim(), notes: v.notes.trim() };
+  if (!data.name) return;
+  if (id) { if (v.status) data.status = v.status; await updateDoc(doc(db, instPath('students/' + id)), data); }
+  else {
+    const y = (data.regDate || todayIso()).slice(0, 4), n = S.students.filter(s => String(s.regNo || '').startsWith(y + '-')).map(s => +String(s.regNo).split('-')[1] || 0);
+    data.regNo = y + '-' + String((n.length ? Math.max(...n) : 0) + 1).padStart(4, '0');
+    await setDoc(doc(collection(db, instPath('students'))), { ...data, status: 'active', groupIds: [], teacherIds: [], createdAt: new Date().toISOString() });
+  }
+  S.sheet = null; toast(t('saved'));
+}
+
+/* ───────────── director: teachers ───────────── */
+function vTeachers() {
+  const L = S.teachers.slice().sort((a, b) => String(a.code).localeCompare(String(b.code)));
+  return `<div class="sec"><h2 class="h2">${t('teachers')} <small>${S.teachers.filter(x => x.active !== false).length}</small></h2><button class="btn primary" data-act="teacherForm">${ic('plus', 18)} ${t('addTeacher')}</button></div>
+  ${L.length ? `<div class="list">${L.map(x => { const gs = S.groups.filter(g => g.teacherId === x.id);
+    return `<button class="row" data-act="teacherForm" data-v="${x.id}"><div class="av">${esc(String(x.name).trim()[0] || '?')}</div><div class="grow"><b>${esc(x.name)}</b><span class="meta"><code dir="ltr">${esc(x.code)}</code>${gs.length ? ' · ' + gs.map(g => esc(gTitle(g))).join('، ') : ''}</span></div>${x.active === false ? pill(t('inactive'), 'none') : ''}</button>`; }).join('')}</div>` : empty(t('noTeachers'))}`;
+}
+function sheetTeacherForm(id) {
+  const x = id ? tById(id) : null;
+  const gs = x ? S.groups.filter(g => g.teacherId === x.id) : [];
+  return `<form class="form" data-form="teacher" data-id="${id || ''}"><h2 class="h2">${x ? t('editTeacher') : t('addTeacher')}</h2>
+   ${x ? `<div class="kv"><span>${t('teacherCode')}</span><b class="code" dir="ltr">${esc(x.code)}</b></div>` : ''}
+   ${field(t('fullName'), inp('name', x && x.name, 'required maxlength="100"'))}
+   ${field(t('phone'), inp('phone', x && x.phone, 'type="tel" dir="ltr" maxlength="30"'), t('optional'))}
+   ${x ? '' : field(t('password'), inp('password', genPass(), 'required minlength="6" dir="ltr" class="code"'), t('autoPass'))}
+   ${field(t('notes'), `<textarea name="notes" rows="2" maxlength="300">${esc(x && x.notes)}</textarea>`, t('optional'))}
+   ${gs.length ? `<h3 class="h3">${t('assignments')}</h3><div class="tags">${gs.map(g => pill(gTitle(g), g.kind)).join('')}</div>` : ''}
+   <div class="acts"><button class="btn primary" ${S.busy ? 'disabled' : ''}>${ic('check', 18)} ${t('save')}</button><button type="button" class="btn" data-act="closeSheet">${t('cancel')}</button></div>
+   ${x ? `<div class="acts sub"><button type="button" class="btn" data-act="resetPass" data-v="${x.id}">${ic('key', 18)} ${t('resetPassword')}</button><button type="button" class="btn ${x.active === false ? '' : 'danger'}" data-act="toggleTeacher" data-v="${x.id}">${x.active === false ? t('activate') : t('deactivate')}</button></div>` : ''}</form>`;
+}
+function sheetCred(c) {
+  const msg = t('credMsg', { name: c.name, inst: S.inst.code, code: c.code, pass: c.pass });
+  return `<div class="form"><h2 class="h2">${t('credentials')}</h2><p class="note">${t('credHint')}</p>
+   <div class="cred"><div class="kv"><span>${t('fullName')}</span><b>${esc(c.name)}</b></div><div class="kv"><span>${t('instCode')}</span><b class="code" dir="ltr">${esc(S.inst.code)}</b></div><div class="kv"><span>${t('teacherCode')}</span><b class="code" dir="ltr">${esc(c.code)}</b></div><div class="kv"><span>${t('password')}</span><b class="code" dir="ltr">${esc(c.pass)}</b></div></div>
+   <div class="acts"><a class="btn primary" target="_blank" rel="noopener" href="https://wa.me/${esc(String(c.phone || '').replace(/\D/g, ''))}?text=${encodeURIComponent(msg)}">${t('sendWhatsApp')}</a><button class="btn" data-act="copy" data-v="${esc(msg)}">${ic('copy', 18)} ${t('copy')}</button><button class="btn" data-act="closeSheet">${t('close')}</button></div></div>`;
+}
+const loginEmail = (code, inst) => `${inst}.${code}.${Date.now().toString(36)}@teachers.invalid`.toLowerCase();
+async function saveTeacher(f, id) {
+  const v = Object.fromEntries(new FormData(f));
+  const name = v.name.trim(); if (!name) return;
+  if (id) { await updateDoc(doc(db, instPath('teachers/' + id)), { name, phone: v.phone.trim(), notes: v.notes.trim() }); S.sheet = null; toast(t('saved')); return; }
+  const nums = S.teachers.map(x => +String(x.code || '').replace(/\D/g, '') || 0);
+  const code = 'T' + String((nums.length ? Math.max(...nums) : 0) + 1).padStart(3, '0');
+  const email = loginEmail(code, S.inst.code), uid = await createAccount(email, v.password);
+  const tid = doc(collection(db, instPath('teachers'))).id, b = writeBatch(db);
+  b.set(doc(db, instPath('teachers/' + tid)), { name, phone: v.phone.trim(), notes: v.notes.trim(), code, email, uid, active: true, createdAt: new Date().toISOString() });
+  b.set(doc(db, instPath('members/' + uid)), { role: 'teacher', teacherId: tid, active: true, name });
+  b.set(doc(db, 'logins', S.inst.code + '_' + code), { instId: S.instId, email });
+  await b.commit();
+  S.sheet = { k: 'cred', c: { name, code, pass: v.password, phone: v.phone } };
+}
+async function resetTeacherPass(id) {
+  const x = tById(id); if (!x) return;
+  const pass = genPass(), email = loginEmail(x.code, S.inst.code), uid = await createAccount(email, pass), b = writeBatch(db);
+  if (x.uid) b.delete(doc(db, instPath('members/' + x.uid)));
+  b.set(doc(db, instPath('members/' + uid)), { role: 'teacher', teacherId: id, active: x.active !== false, name: x.name });
+  b.update(doc(db, instPath('teachers/' + id)), { uid, email });
+  b.set(doc(db, 'logins', S.inst.code + '_' + x.code), { instId: S.instId, email });
+  await b.commit();
+  S.sheet = { k: 'cred', c: { name: x.name, code: x.code, pass, phone: x.phone } };
+}
+async function toggleTeacher(id) {
+  const x = tById(id); if (!x) return; const on = x.active === false, b = writeBatch(db);
+  b.update(doc(db, instPath('teachers/' + id)), { active: on });
+  if (x.uid) b.update(doc(db, instPath('members/' + x.uid)), { active: on });
+  await b.commit(); S.sheet = null; toast(t('saved'));
+}
+
+/* ───────────── director: groups & classes ───────────── */
+function vGroups() {
+  const sec = (kind, title, addAct) => { const L = S.groups.filter(g => g.kind === kind).sort((a, b) => gTitle(a).localeCompare(gTitle(b), locale()));
+    return `<div class="sec"><h2 class="h2">${title} <small>${L.length}</small></h2><button class="btn primary" data-act="groupForm" data-kind="${kind}">${ic('plus', 18)} ${t(addAct)}</button></div>
+    ${L.length ? `<div class="list">${L.map(g => { const tt = tById(g.teacherId);
+      return `<div class="row"><div class="av ${g.kind}">${ic(g.kind === 'class' ? 'cal' : 'book', 18)}</div><button class="grow plain" data-act="groupForm" data-v="${g.id}"><b>${esc(gTitle(g))}</b><span class="meta">${esc(tt ? tt.name : '—')} · ${t('studentsCount', { n: (g.studentIds || []).length })}${(g.days || []).length ? ' · ' + g.days.map(d => dayName(d, 'short')).join(' ') : ''}</span></button><button class="iconbtn" data-act="openGroup" data-v="${g.id}" aria-label="${t('openDay')}">${ic('fwd')}</button></div>`; }).join('')}</div>` : ''}`; };
+  return `${sec('halaqa', t('dashHalaqas'), 'addHalaqa')}${sec('class', t('dashClasses'), 'addClass')}${S.groups.length ? '' : empty(t('noGroups'))}`;
+}
+function sheetGroupForm(id, kind) {
+  const g = id ? gById(id) : { kind, days: workDays().slice(), studentIds: [], slots: {}, kinds: {} };
+  const cls = g.kind === 'class', tchs = S.teachers.filter(x => x.active !== false || x.id === g.teacherId).sort((a, b) => String(a.code).localeCompare(String(b.code)));
+  if (!tchs.length) return `<div class="form"><p class="msg">${t('needTeacher')}</p><div class="acts"><button class="btn primary" data-act="tab" data-v="teachers">${t('navTeachers')}</button><button class="btn" data-act="closeSheet">${t('close')}</button></div></div>`;
+  const ordered = [...workDays()].sort((a, b) => (a - weekStart() + 7) % 7 - (b - weekStart() + 7) % 7);
+  const studs = S.students.filter(s => (s.status || 'active') === 'active' || (g.studentIds || []).includes(s.id)).sort((a, b) => String(a.name).localeCompare(String(b.name), locale()));
+  return `<form class="form" data-form="group" data-id="${id || ''}" data-kind="${g.kind}"><h2 class="h2">${id ? t('edit') : t(cls ? 'addClass' : 'addHalaqa')}</h2>
+   ${cls ? field(t('subject'), inp('subject', g.subject, `required maxlength="60" placeholder="${t('subjectEx')}"`)) : ''}
+   ${field(cls ? t('className') : t('groupName'), inp('name', g.name, 'required maxlength="80"'))}
+   ${cls ? `<div class="two">${field(t('grade'), inp('grade', g.grade, 'maxlength="40"'), t('optional'))}${field(t('room'), inp('room', g.room, 'maxlength="40"'), t('optional'))}</div>` : ''}
+   ${field(t('teacher'), `<select name="teacherId" required><option value="">${t('chooseTeacher')}</option>${tchs.map(x => `<option value="${x.id}" ${g.teacherId === x.id ? 'selected' : ''}>${esc(x.name)} (${esc(x.code)})</option>`).join('')}</select>`)}
+   ${field(t('days'), `<div class="daypick">${ordered.map(d => `<label><input type="checkbox" name="day" value="${d}" ${(g.days || []).includes(d) ? 'checked' : ''}><span>${dayName(d, 'short')}</span></label>`).join('')}</div>`)}
+   <div class="two">${field(t('startTime'), inp('start', g.start, 'type="time"'))}${field(t('endTime'), inp('end', g.end, 'type="time"'))}</div>
+   <h3 class="h3">${t('assignStudents')} <small id="selCount">${(g.studentIds || []).length}</small></h3>
+   <div class="searchbox">${ic('search', 18)}<input id="sq" placeholder="${t('searchStudents')}" aria-label="${t('search')}"></div>
+   <div class="picklist">${studs.map(s => { const on = (g.studentIds || []).includes(s.id);
+     return `<div class="pick ${on ? 'on' : ''}" data-name="${esc(String(s.name).toLowerCase())} ${esc(s.regNo || '')}"><label><input type="checkbox" name="sid" value="${s.id}" ${on ? 'checked' : ''}><b>${esc(s.name)}</b><small dir="ltr">${esc(s.regNo || '')}</small></label>
+      ${cls ? '' : `<div class="slot"><input type="time" name="slot_${s.id}" value="${esc((g.slots || {})[s.id] || '')}" aria-label="${t('slotTime')}"><select name="kind_${s.id}" aria-label="${t('kindHifz')}"><option value="hifz">${t('kindHifz')}</option><option value="mur" ${(g.kinds || {})[s.id] === 'mur' ? 'selected' : ''}>${t('kindMur')}</option></select></div>`}</div>`; }).join('') || `<p class="note">${t('noStudents')}</p>`}</div>
+   <div class="acts sticky"><button class="btn primary">${ic('check', 18)} ${t('save')}</button><button type="button" class="btn" data-act="closeSheet">${t('cancel')}</button></div></form>`;
+}
+async function saveGroup(f, id, kind) {
+  const fd = new FormData(f), v = Object.fromEntries(fd);
+  const sids = fd.getAll('sid'), days = fd.getAll('day').map(Number);
+  const data = { kind, name: (v.name || '').trim(), teacherId: v.teacherId, days, start: v.start || '', end: v.end || '', studentIds: sids, updatedAt: new Date().toISOString() };
+  if (kind === 'class') Object.assign(data, { subject: (v.subject || '').trim(), grade: (v.grade || '').trim(), room: (v.room || '').trim() });
+  else { data.slots = {}; data.kinds = {}; sids.forEach(s => { data.slots[s] = v['slot_' + s] || ''; data.kinds[s] = v['kind_' + s] || 'hifz'; }); }
+  const ref = id ? doc(db, instPath('groups/' + id)) : doc(collection(db, instPath('groups')));
+  const before = id ? (gById(id).studentIds || []) : [];
+  const after = S.groups.filter(g => g.id !== ref.id).concat([{ id: ref.id, ...data }]);
+  const b = writeBatch(db);
+  b.set(ref, id ? data : { ...data, createdAt: new Date().toISOString() }, { merge: true });
+  uniq([...before, ...sids]).forEach(sid => { if (!sById(sid)) return; const gs = after.filter(g => (g.studentIds || []).includes(sid));
+    b.update(doc(db, instPath('students/' + sid)), { groupIds: gs.map(g => g.id), teacherIds: uniq(gs.map(g => g.teacherId).filter(Boolean)) }); });
+  await b.commit(); S.sheet = null; toast(t('saved'));
+}
+
+/* ───────────── settings ───────────── */
+function vSettings() {
+  const mgr = isManager();
+  return `${mgr ? `<form class="card form" data-form="inst"><h2 class="h2">${t('instSettings')}</h2>
+   <div class="kv"><span>${t('instCode')}</span><b class="code" dir="ltr">${esc(S.inst.code)}</b></div>
+   ${field(t('instName'), inp('name', S.inst.name, 'required maxlength="120"'))}
+   ${field(t('workDays'), `<div class="daypick">${[6, 0, 1, 2, 3, 4, 5].map(d => `<label><input type="checkbox" name="wd" value="${d}" ${workDays().includes(d) ? 'checked' : ''}><span>${dayName(d, 'short')}</span></label>`).join('')}</div>`)}
+   ${field(t('weekStart'), `<select name="weekStart">${[6, 0, 1].map(d => `<option value="${d}" ${weekStart() === d ? 'selected' : ''}>${dayName(d)}</option>`).join('')}</select>`)}
+   <div class="acts"><button class="btn primary">${ic('check', 18)} ${t('save')}</button></div></form>` : ''}
+   <section class="card form"><h2 class="h2">${t('language')}</h2><div class="choices">${Object.entries(LANGS).map(([k, v]) => `<button class="choice ${getLang() === k ? 'on' : ''}" data-act="pickLang" data-v="${k}" lang="${k}"><b>${v.name}</b></button>`).join('')}</div></section>
+   <form class="card form" data-form="pass"><h2 class="h2">${t('account')}</h2>${S.role !== 'teacher' ? `<div class="kv"><span>${t('email')}</span><b dir="ltr">${esc(S.user.email)}</b></div>` : `<div class="kv"><span>${t('teacherCode')}</span><b class="code" dir="ltr">${esc(S.myTeacher ? S.myTeacher.code : '')}</b></div>`}
+   ${field(t('newPassword'), inp('password', '', 'type="password" minlength="6" required autocomplete="new-password" dir="ltr"'))}
+   <div class="acts"><button class="btn">${ic('key', 18)} ${t('changePassword')}</button></div></form>
+   <button class="btn wide danger" data-act="signOut">${ic('out', 18)} ${t('signOut')}</button>`;
+}
+
+/* ───────────── teacher home ───────────── */
+function vTeacherHome() {
+  const name = S.myTeacher ? S.myTeacher.name : '', dow = dt(todayIso()).getDay();
+  const L = S.groups.slice().sort((a, b) => ((b.days || []).includes(dow) - (a.days || []).includes(dow)) || String(a.start || '').localeCompare(String(b.start || '')));
+  return `<section class="hero"><div><span>${fmt(todayIso(), { weekday: 'long', day: 'numeric', month: 'long' })}</span><b class="big">${esc(t('welcomeTeacher', { name }))}</b></div></section>
+  <h2 class="h2">${t('myClasses')}</h2>
+  ${L.length ? `<div class="list">${L.map(g => { const s = sessionOf(g.id, todayIso()), n = s ? Object.keys(s.marks || {}).length : 0, td = (g.days || []).includes(dow);
+    return `<button class="row big" data-act="openGroup" data-v="${g.id}"><div class="av ${g.kind}">${ic(g.kind === 'class' ? 'cal' : 'book', 20)}</div><div class="grow"><b>${esc(gTitle(g))}</b><span class="meta">${t(g.kind === 'class' ? 'kindClass' : 'kindHalaqa')} · ${t('studentsCount', { n: (g.studentIds || []).length })}${g.start ? ' · ' + fmtTime(g.start) : ''}</span><span class="meta">${(g.days || []).map(d => dayName(d, 'short')).join(' · ')}</span></div>${td ? (n ? pill(t('tallyOf', { a: n, b: (g.studentIds || []).length }), 'ok') : pill(t('today'), 'gold')) : ''}</button>`; }).join('')}</div>` : empty(t('noMyGroups'))}`;
+}
+
+/* ───────────── teaching day (shared by teacher and director) ───────────── */
+function groupDays(g) { return (g.days && g.days.length) ? g.days : workDays(); }
+function nearDay(g, s, dir) { for (let i = 0; i < 8; i++) { const d = addDays(s, i * dir); if (groupDays(g).includes(dt(d).getDay())) return d; } return s; }
+function vDay() {
+  const g = gById(S.gid), week = weekOf(S.day).filter(d => groupDays(g).includes(dt(d).getDay()));
+  const isDay = groupDays(g).includes(dt(S.day).getDay());
+  return `<div class="dayhead"><button class="iconbtn" data-act="closeGroup" aria-label="${t('back')}">${ic('back')}</button><div class="grow"><b>${esc(gTitle(g))}</b><span class="meta">${t(g.kind === 'class' ? 'kindClass' : 'kindHalaqa')}${isManager() ? ' · ' + esc((tById(g.teacherId) || {}).name || '') : ''}</span></div><button class="btn sm" data-act="dayToday">${t('today')}</button></div>
+  <div class="week"><button class="iconbtn" data-act="weekStep" data-v="-7" aria-label="${t('back')}">${ic('back')}</button><div class="days">${week.map(d => { const s = sessionOf(g.id, d), x = dt(d);
+     return `<button class="${d === S.day ? 'on' : ''} ${d === todayIso() ? 'tdy' : ''}" data-act="pickDay" data-v="${d}"><small>${dayName(x.getDay(), 'short')}</small><b>${x.getDate()}</b>${s && Object.keys(s.marks || {}).length ? '<i></i>' : ''}</button>`; }).join('')}</div><button class="iconbtn" data-act="weekStep" data-v="7" aria-label="${t('next')}">${ic('fwd')}</button></div>
+  <h2 class="h2 dtitle">${fmt(S.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h2>
+  ${isDay ? '' : `<p class="msg">${t('notWorkDay')}</p>`}
+  ${g.kind === 'class' ? vClassDay(g) : vHalaqaDay(g)}`;
+}
+const groupStudents = g => (g.studentIds || []).map(sById).filter(Boolean);
+function tallyCard(g, ses) {
+  const st = groupStudents(g), m = (ses && ses.marks) || {}, c = { present: 0, late: 0, absent: 0, excused: 0 };
+  st.forEach(s => { const x = m[s.id]; if (x && c[x.status] != null) c[x.status]++; });
+  const n = c.present + c.late + c.absent + c.excused;
+  return `<section class="card tally"><div class="tl"><b>${t('tallyOf', { a: n, b: st.length })}</b><button class="btn sm" data-act="allPresent">${ic('check', 16)} ${t('markAllPresent')}</button></div>
+   <div class="bar4">${['present', 'late', 'absent', 'excused'].map(k => `<i class="${k}" style="flex:${c[k]}"></i>`).join('')}<i class="none" style="flex:${st.length - n}"></i></div>
+   <div class="legend">${['present', 'late', 'absent', 'excused'].map(k => `<span><i class="dot ${k}"></i>${t(k)} <b>${c[k]}</b></span>`).join('')}</div></section>`;
+}
+function lastHifz(g, sid) {
+  const prev = S.sessions.filter(x => x.groupId === g.id && x.date < S.day && x.marks && x.marks[sid] && x.marks[sid].hifz && x.marks[sid].hifz.surah).sort((a, b) => b.date.localeCompare(a.date))[0];
+  return prev ? prev.marks[sid].hifz : null;
+}
+function vHalaqaDay(g) {
+  const ses = sessionOf(g.id, S.day), marks = (ses && ses.marks) || {};
+  const st = groupStudents(g).sort((a, b) => String((g.slots || {})[a.id] || '99').localeCompare(String((g.slots || {})[b.id] || '99')));
+  if (!st.length) return empty(t('noStudents'));
+  return tallyCard(g, ses) + `<div class="cards">${st.map(s => { const m = marks[s.id], open = S.open === s.id, kind = (g.kinds || {})[s.id] || 'hifz', slot = (g.slots || {})[s.id];
+    let det = ''; if (m) { if (m.hifz && m.hifz.surah) det += `<span>${t('hifz')}: <b>${SUR[m.hifz.surah - 1]} ${esc(m.hifz.from)}–${esc(m.hifz.to)}</b></span>`; if (m.review) det += `<span>${t('review')}: <b>${esc(m.review)}</b></span>`; if (m.grade) det += `<span>${t('assessment')}: <b>${t(GR.find(x => x[0] === m.grade)?.[1] || '')}</b></span>`; if (m.reason) det += `<span>${t('reason')}: <b>${esc(m.reason)}</b></span>`; }
+    return `<article class="scard ${m ? m.status : ''}"><div class="shead"><div class="av">${esc(String(s.name).trim()[0] || '?')}</div><div class="grow"><b>${esc(s.name)}</b><span class="meta">${slot ? fmtTime(slot) + ' · ' : ''}${t(kind === 'mur' ? 'kindMur' : 'kindHifz')}</span></div>${m ? pill(t(m.status), m.status) : pill(t('notRecorded'), 'none')}</div>
+    ${det ? `<div class="det">${det}</div>` : ''}
+    ${open ? slotForm(g, s, m, kind) : `<div class="qk"><button class="btn ok" data-act="quick" data-st="present" data-v="${s.id}">${ic('check', 16)} ${t('present')}</button><button class="btn no" data-act="quick" data-st="absent" data-v="${s.id}">${ic('x', 16)} ${t('absent')}</button><button class="btn sq" data-act="openSlot" data-v="${s.id}" aria-label="${t('details')}">${ic('dots', 18)}</button></div>`}</article>`; }).join('')}</div>` + weekGrid(g);
+}
+function slotForm(g, s, m, kind) {
+  m = m || { status: 'present' };
+  const h = m.hifz || {}, sug = !m.hifz && kind !== 'mur' ? lastHifz(g, s.id) : null;
+  const sh = sug ? { surah: sug.surah, from: Math.min(+sug.to + 1, AY[sug.surah - 1] || 999), to: '' } : h;
+  return `<form class="slotf" data-form="slot" data-id="${s.id}">
+   <div class="seg four">${['present', 'late', 'absent', 'excused'].map(k => `<label><input type="radio" name="status" value="${k}" ${m.status === k ? 'checked' : ''}><span>${t(k)}</span></label>`).join('')}</div>
+   ${field(t('reason'), inp('reason', m.reason, `maxlength="120" placeholder="${t('reasonEx')}"`), t('optional'))}
+   ${kind !== 'mur' ? `<fieldset><legend>${t('hifz')}${sug ? ` <i>${t('continueFrom')}</i>` : ''}</legend><select name="surah" aria-label="${t('surah')}"><option value="">${t('surah')}</option>${SUR.map((n, i) => `<option value="${i + 1}" ${+sh.surah === i + 1 ? 'selected' : ''}>${i + 1}. ${n}</option>`).join('')}</select>
+   <div class="two">${inp('from', sh.from, `type="number" min="1" inputmode="numeric" placeholder="${t('fromAyah')}" aria-label="${t('fromAyah')}"`)}${inp('to', sh.to, `type="number" min="1" inputmode="numeric" placeholder="${t('toAyah')}" aria-label="${t('toAyah')}"`)}</div></fieldset>` : ''}
+   ${field(t('review'), inp('review', m.review, `maxlength="80" placeholder="${t('reviewEx')}"`), t('optional'))}
+   ${field(t('assessment'), `<div class="seg">${GR.map(([v, k]) => `<label><input type="radio" name="grade" value="${v}" ${m.grade === v ? 'checked' : ''}><span>${t(k)}</span></label>`).join('')}</div>`)}
+   ${field(t('note'), inp('note', m.note, 'maxlength="200"'), t('optional'))}
+   <div class="acts"><button class="btn primary">${ic('check', 18)} ${t('save')}</button><button type="button" class="btn" data-act="closeSlot">${t('cancel')}</button></div></form>`;
+}
+function weekGrid(g) {
+  const days = weekOf(S.day).filter(d => groupDays(g).includes(dt(d).getDay())), st = groupStudents(g);
+  if (!st.length) return '';
+  return `<section class="card"><h3 class="h3">${t('weekGrid')}</h3><div class="tablewrap"><table class="grid"><thead><tr><th>#</th><th class="nm">${t('students')}</th>${days.map(d => `<th>${dayName(dt(d).getDay(), 'short')}<small>${dt(d).getDate()}</small></th>`).join('')}<th>${t('absences')}</th></tr></thead><tbody>
+  ${st.map((s, i) => { let ab = 0; const cells = days.map(d => { const x = sessionOf(g.id, d), m = x && x.marks && x.marks[s.id]; if (m && m.status === 'absent') ab++; return `<td>${m ? `<span class="mk ${m.status}">${markSym(m.status)}</span>` : (d <= todayIso() ? '<span class="mk e">·</span>' : '')}</td>`; }).join('');
+    return `<tr><td class="n">${i + 1}</td><td class="nm">${esc(s.name)}</td>${cells}<td class="n ${ab >= 2 ? 'hi' : ''}">${ab}</td></tr>`; }).join('')}</tbody></table></div></section>`;
+}
+function vClassDay(g) {
+  const ses = sessionOf(g.id, S.day), marks = (ses && ses.marks) || {}, L = (ses && ses.lesson) || {};
+  const st = groupStudents(g).sort((a, b) => String(a.name).localeCompare(String(b.name), locale()));
+  const prev = S.sessions.filter(x => x.groupId === g.id && x.lesson && (x.lesson.topic || x.lesson.book) && x.date !== S.day).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
+  return tallyCard(g, ses) + `<section class="card"><h3 class="h3">${t('attendance')}</h3>${st.length ? `<div class="att">${st.map((s, i) => { const m = marks[s.id];
+     return `<div class="arow ${m ? m.status : ''}"><span class="n">${i + 1}</span><b class="grow">${esc(s.name)}</b><div class="mini">${['present', 'late', 'absent', 'excused'].map(k => `<button class="${m && m.status === k ? 'on ' + k : ''}" data-act="quick" data-st="${k}" data-v="${s.id}" aria-label="${t(k)}" title="${t(k)}">${markSym(k)}</button>`).join('')}</div></div>`; }).join('')}</div>` : empty(t('noStudents'))}</section>
+  <form class="card form" data-form="lesson"><h3 class="h3">${t('lesson')}</h3>
+   ${field(t('book'), inp('book', L.book, 'maxlength="100"'))}
+   <div class="two">${field(t('fromPage'), inp('fromPage', L.fromPage, 'type="number" min="0" inputmode="numeric"'))}${field(t('toPage'), inp('toPage', L.toPage, 'type="number" min="0" inputmode="numeric"'))}</div>
+   <div class="two">${field(t('unit'), inp('unit', L.unit, 'maxlength="60"'))}${field(t('chapter'), inp('chapter', L.chapter, 'maxlength="60"'))}</div>
+   ${field(t('topic'), inp('topic', L.topic, 'maxlength="160"'))}
+   ${field(t('homework'), `<textarea name="notes" rows="2" maxlength="400">${esc(L.notes)}</textarea>`, t('optional'))}
+   <div class="acts"><button class="btn primary">${ic('check', 18)} ${t('saveLesson')}</button></div></form>
+  <section class="card"><h3 class="h3">${t('prevLessons')}</h3>${prev.length ? `<div class="hist">${prev.map(x => { const l = x.lesson;
+     return `<button class="hrow plain" data-act="pickDay" data-v="${x.date}"><span class="date">${fmt(x.date, { day: 'numeric', month: 'short' })}</span><span class="grow"><b>${esc(l.topic || '')}</b><span class="meta">${[l.book, (l.fromPage || l.toPage) ? `${t('pages')} ${esc(l.fromPage || '')}–${esc(l.toPage || '')}` : '', l.unit && `${t('unit')} ${esc(l.unit)}`, l.chapter && `${t('chapter')} ${esc(l.chapter)}`].filter(Boolean).map(esc).join(' · ')}</span></span></button>`; }).join('')}</div>` : `<p class="note">${t('noPrevLessons')}</p>`}</section>`;
+}
+async function writeSession(g, patch, fields) {
+  const ref = doc(db, instPath(`sessions/${g.id}_${S.day}`));
+  await setDoc(ref, { groupId: g.id, teacherId: g.teacherId, date: S.day, updatedAt: new Date().toISOString(), ...patch }, { mergeFields: ['groupId', 'teacherId', 'date', 'updatedAt', ...fields] });
+}
+const markPatch = (sid, m) => ({ patch: { marks: { [sid]: m } }, fields: [`marks.${sid}`] });
+
+/* ───────────── sheets & render ───────────── */
+function vSheet() {
+  const s = S.sheet; if (!s) return '';
+  let body = '';
+  if (s.k === 'studentForm') body = sheetStudentForm(s.id);
+  else if (s.k === 'studentView') body = sheetStudentView(s.id);
+  else if (s.k === 'teacherForm') body = sheetTeacherForm(s.id);
+  else if (s.k === 'cred') body = sheetCred(s.c);
+  else if (s.k === 'groupForm') body = sheetGroupForm(s.id, s.kind);
+  else if (s.k === 'lang') body = `<div class="form"><h2 class="h2">${t('chooseLang')}</h2><div class="choices">${Object.entries(LANGS).map(([k, v]) => `<button class="choice ${getLang() === k ? 'on' : ''}" data-act="pickLang" data-v="${k}" lang="${k}"><b>${v.name}</b></button>`).join('')}</div></div>`;
+  return `<div class="scrim" data-act="closeSheet"></div><div class="sheet" role="dialog" aria-modal="true"><div id="sheetErr">${errBox()}</div>${body}</div>`;
+}
+function render() {
+  const root = $('app');
+  const keep = document.activeElement && document.activeElement.id === 'q' ? document.activeElement.selectionStart : null;
+  const scr = S.screen;
+  let html;
+  if (scr === 'boot' || scr === 'loading') html = `<div class="splash">${logo(72)}<p>${t('loading')}</p></div>`;
+  else if (scr === 'lang') html = vLang();
+  else if (scr === 'role') html = vRole();
+  else if (scr === 'dirLogin') html = vDirLogin();
+  else if (scr === 'dirSignup') html = vDirSignup();
+  else if (scr === 'tLogin') html = vTLogin();
+  else if (scr === 'pending') html = vPending();
+  else if (scr === 'admin') html = vAdmin();
+  else html = vMain();
+  const sheetOpen = !!S.sheet, prevSheet = document.querySelector('.sheet');
+  const sheetScroll = prevSheet ? prevSheet.scrollTop : 0;
+  // keep in-progress form values in an open sheet when live data re-renders
+  if (sheetOpen && prevSheet && prevSheet.querySelector('form') && S.sheetKey === JSON.stringify(S.sheet)) { root.querySelector('.base').innerHTML = html; const se = $('sheetErr'); if (se) se.innerHTML = errBox(); }
+  else { root.innerHTML = `<div class="base">${html}</div><div id="sheetwrap">${vSheet()}</div><div id="toast" role="status" aria-live="polite"></div>`; S.sheetKey = sheetOpen ? JSON.stringify(S.sheet) : null; const ns = document.querySelector('.sheet'); if (ns) ns.scrollTop = sheetScroll; }
+  document.body.classList.toggle('locked', sheetOpen);
+  if (keep != null && $('q')) { $('q').focus(); $('q').setSelectionRange(keep, keep); }
+  renderToast();
+}
+function renderToast() { const el = $('toast'); if (el) { el.textContent = S.toast; el.className = S.toast ? 'show' : ''; } }
+const openSheet = sh => { S.err = ''; S.sheet = sh; S.sheetKey = null; render(); };
+
+/* ───────────── events ───────────── */
+document.addEventListener('click', async e => {
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const a = el.dataset.act, v = el.dataset.v;
+  if (el.tagName === 'A') return;
+  e.preventDefault();
+  try {
+    switch (a) {
+      case 'pickLang': setLang(v); if (S.screen === 'lang') S.screen = 'role'; if (S.sheet && S.sheet.k === 'lang') S.sheet = null; S.sheetKey = null; render(); break;
+      case 'langSheet': openSheet({ k: 'lang' }); break;
+      case 'go': S.err = ''; S.screen = v; render(); break;
+      case 'signOut': stop(); S.sheet = null; try { localStorage.removeItem('instId'); } catch (x) {} await signOut(auth); break;
+      case 'tab': S.tab = v; S.gid = null; S.sheet = null; S.err = ''; render(); scrollTo(0, 0); break;
+      case 'copy': try { await navigator.clipboard.writeText(v); toast(t('copied')); } catch (x) { toast(v); } break;
+      case 'closeSheet': S.sheet = null; S.err = ''; render(); break;
+      case 'forgot': { const em = document.querySelector('[data-form=dirLogin] [name=email]').value.trim(); if (!em) { S.err = t('email') + ' — ' + t('required'); render(); break; } await sendPasswordResetEmail(auth, em).catch(() => {}); S.err = ''; toast(t('resetSent')); break; }
+      case 'approve': el.disabled = true; await approve(v); break;
+      case 'rejectApp': await updateDoc(doc(db, 'applications', v), { status: 'rejected' }); break;
+      case 'fstatus': S.fstatus = v; render(); break;
+      case 'studentForm': openSheet({ k: 'studentForm', id: v || null }); break;
+      case 'studentView': openSheet({ k: 'studentView', id: v }); break;
+      case 'teacherForm': openSheet({ k: 'teacherForm', id: v || null }); break;
+      case 'groupForm': openSheet({ k: 'groupForm', id: v || null, kind: el.dataset.kind }); break;
+      case 'resetPass': S.busy = true; el.disabled = true; await resetTeacherPass(v); S.busy = false; S.sheetKey = null; render(); break;
+      case 'toggleTeacher': await toggleTeacher(v); render(); break;
+      case 'openGroup': { const g = gById(v); S.sheet = null; S.gid = v; S.open = null; S.day = nearDay(g, todayIso(), -1); render(); scrollTo(0, 0); break; }
+      case 'closeGroup': S.gid = null; S.open = null; render(); break;
+      case 'dayToday': S.day = nearDay(gById(S.gid), todayIso(), -1); S.open = null; render(); scrollTo({ top: 0, behavior: 'smooth' }); break;
+      case 'pickDay': S.day = v; S.open = null; render(); scrollTo({ top: 0, behavior: 'smooth' }); break;
+      case 'weekStep': { const g = gById(S.gid); S.day = nearDay(g, addDays(weekOf(S.day)[0], +v), 1); S.open = null; render(); break; }
+      case 'openSlot': S.open = v; render(); break;
+      case 'closeSlot': S.open = null; render(); break;
+      case 'quick': { const g = gById(S.gid), ses = sessionOf(g.id, S.day), old = ses && ses.marks && ses.marks[v];
+        const m = { ...(old || {}), status: el.dataset.st }; if (m.status !== 'absent' && m.status !== 'excused') delete m.reason;
+        const p = markPatch(v, m); await writeSession(g, p.patch, p.fields); break; }
+      case 'allPresent': { const g = gById(S.gid), ses = sessionOf(g.id, S.day), marks = (ses && ses.marks) || {}, patch = { marks: {} }, fields = [];
+        groupStudents(g).forEach(s => { if (!marks[s.id]) { patch.marks[s.id] = { status: 'present' }; fields.push('marks.' + s.id); } });
+        if (fields.length) await writeSession(g, patch, fields); break; }
+    }
+  } catch (x) { console.error(x); S.busy = false; S.err = errMsg(x); render(); }
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'q') { S.q = e.target.value; render(); }
+  if (e.target.id === 'sq') { const q = e.target.value.trim().toLowerCase(); document.querySelectorAll('.pick').forEach(p => { p.hidden = q && !p.dataset.name.includes(q); }); }
+});
+document.addEventListener('change', e => {
+  if (e.target.name === 'sid') { e.target.closest('.pick').classList.toggle('on', e.target.checked); const c = $('selCount'); if (c) c.textContent = document.querySelectorAll('[name=sid]:checked').length; }
+});
+document.addEventListener('submit', async e => {
+  const f = e.target.closest('[data-form]'); if (!f) return; e.preventDefault();
+  const k = f.dataset.form, v = Object.fromEntries(new FormData(f)), btn = f.querySelector('button:not([type=button])');
+  S.err = ''; if (btn) btn.disabled = true;
+  try {
+    if (k === 'dirLogin') { S.busy = true; await signInWithEmailAndPassword(auth, v.email.trim(), v.password); }
+    else if (k === 'dirSignup') {
+      S.busy = true; const cred = await createUserWithEmailAndPassword(auth, v.email.trim(), v.password);
+      await setDoc(doc(db, 'applications', cred.user.uid), { status: 'pending', instName: v.instName.trim(), type: v.type, country: v.country.trim(), city: v.city.trim(), name: v.name.trim(), phone: v.phone.trim(), email: v.email.trim(), lang: getLang(), createdAt: new Date().toISOString() });
+      S.app = { status: 'pending', instName: v.instName.trim() }; S.screen = 'pending';
+    }
+    else if (k === 'tLogin') {
+      S.busy = true; const key = v.inst.trim().toUpperCase() + '_' + v.code.trim().toUpperCase();
+      const l = await getDoc(doc(db, 'logins', key));
+      if (!l.exists()) throw { code: 'invalid-credential' };
+      try { localStorage.setItem('instId', l.data().instId); } catch (x) {}
+      await signInWithEmailAndPassword(auth, l.data().email, v.password);
+    }
+    else if (k === 'student') await saveStudent(f, f.dataset.id);
+    else if (k === 'teacher') { S.busy = true; await saveTeacher(f, f.dataset.id); S.sheetKey = null; }
+    else if (k === 'group') await saveGroup(f, f.dataset.id, f.dataset.kind);
+    else if (k === 'inst') { await updateDoc(doc(db, 'institutions', S.instId), { name: v.name.trim(), workDays: new FormData(f).getAll('wd').map(Number), weekStart: +v.weekStart }); toast(t('saved')); }
+    else if (k === 'pass') { await updatePassword(auth.currentUser, v.password); f.reset(); toast(t('passChanged')); }
+    else if (k === 'slot') {
+      const g = gById(S.gid), m = { status: v.status || 'present' };
+      if (v.reason && v.reason.trim() && (m.status === 'absent' || m.status === 'excused' || m.status === 'late')) m.reason = v.reason.trim();
+      if (v.surah) { const su = +v.surah, mx = AY[su - 1]; m.hifz = { surah: su, from: Math.min(Math.max(+v.from || 1, 1), mx), to: Math.min(Math.max(+v.to || +v.from || 1, 1), mx) }; }
+      if (v.review && v.review.trim()) m.review = v.review.trim();
+      if (v.grade) m.grade = v.grade;
+      if (v.note && v.note.trim()) m.note = v.note.trim();
+      const p = markPatch(f.dataset.id, m); await writeSession(g, p.patch, p.fields); S.open = null; toast(t('saved'));
+    }
+    else if (k === 'lesson') {
+      const g = gById(S.gid), L = { book: v.book.trim(), fromPage: v.fromPage, toPage: v.toPage, unit: v.unit.trim(), chapter: v.chapter.trim(), topic: v.topic.trim(), notes: v.notes.trim() };
+      await writeSession(g, { lesson: L }, ['lesson']); toast(t('saved'));
+    }
+  } catch (x) { console.error(x); S.err = errMsg(x); }
+  S.busy = false; if (btn) btn.disabled = false; render();
+});
+addEventListener('keydown', e => { if (e.key === 'Escape' && S.sheet) { S.sheet = null; render(); } });
+render();
