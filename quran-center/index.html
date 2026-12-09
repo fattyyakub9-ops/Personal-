@@ -1,4 +1,4 @@
-<title>دفتر الحلقة</title>
+<title>إدارة الحلقة</title>
 <link rel="artifact-thumbnail" href="brand/thumb.jpg">
 <link rel="icon" href="brand/logo-512.png">
 <link rel="apple-touch-icon" href="brand/logo-512.png">
@@ -164,7 +164,7 @@ main{padding:16px}
   <div class="hrow">
    <div class="brand">
     <img class="logo" src="brand/logo-512.png" alt="" width="44" height="44">
-    <div><h1 class="k">دفتر الحلقة</h1><span>مركز تعليم القرآن الكريم</span></div>
+    <div><h1 class="k">إدارة الحلقة</h1><span>لمراكز تحفيظ القرآن</span></div>
    </div>
    <div style="display:flex;gap:6px"><button class="today" type="button" id="goIdeas" aria-label="ملاحظات التطوير"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="vertical-align:-3px"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z"/></svg> أفكار</button><button class="today" type="button" id="goToday">اليوم</button></div>
   </div>
@@ -210,7 +210,8 @@ const nearWork=(s,dir)=>{let x=s;for(let i=0;i<7&&!isWork(x);i++)x=addDays(x,dir
 const stepWork=(s,dir)=>nearWork(addDays(s,dir),dir);
 const weekStart=s=>addDays(s,-((dt(s).getDay()+1)%7));
 const weekDays=s=>{const st=weekStart(s);return [0,1,2,3,4].map(i=>addDays(st,i))};
-const S={view:'today',day:nearWork(iso(new Date()),-1),students:[],records:[],open:null,edit:null,rmode:'week',ideas:[],ranchor:nearWork(iso(new Date()),-1),loaded:false,err:'',db:null};
+const S={view:'today',day:nearWork(iso(new Date()),-1),students:[],records:[],open:null,edit:null,rmode:'week',ideas:[],ranchor:nearWork(iso(new Date()),-1),loaded:false,err:'',db:null,base:'',uid:'',owner:false,teacher:'',ideasLocked:false,names:{}};
+const P=x=>S.base+x;
 const $=id=>document.getElementById(id);
 const active=()=>S.students.filter(s=>s.active!==false).sort((a,b)=>(a.start||'99').localeCompare(b.start||'99'));
 const rec=(sid,day)=>S.records.find(r=>r.studentId===sid&&r.date===day);
@@ -333,7 +334,8 @@ function report(){
  if(!active().length)return emptyCard('لا توجد بيانات بعد','أضف طلابك وسجّل الحضور في تبويب «الحلقة»، وسيظهر التقرير هنا.');
  const R=computeReport(),fl=R.rows.filter(x=>x.flag);
  const sum=k=>R.rows.reduce((a,x)=>a+x[k],0);
- return `<div class="chips"><button type="button" class="${S.rmode==='week'?'on':''}" data-rmode="week">تقرير أسبوعي</button><button type="button" class="${S.rmode==='month'?'on':''}" data-rmode="month">تقرير شهري</button></div>
+ return `<article class="card" style="margin-bottom:12px"><label class="fl">اسم المعلم (يُطبع أعلى التقرير)<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px"><input id="tName" value="${esc(S.teacher)}" placeholder="مثلًا: عبد الله سيسي"><button type="button" class="btn" data-tsave>حفظ</button></div></label>${S.teacher?`<p class="note" style="margin:8px 0 0">سيظهر في التقرير: <b>حلقة الشيخ ${esc(S.teacher)}</b></p>`:''}</article>
+ <div class="chips"><button type="button" class="${S.rmode==='week'?'on':''}" data-rmode="week">تقرير أسبوعي</button><button type="button" class="${S.rmode==='month'?'on':''}" data-rmode="month">تقرير شهري</button></div>
  <div class="rnav"><button type="button" class="btn" data-rstep="-1" aria-label="السابق"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button><b class="k">${esc(R.title)}</b><button type="button" class="btn" data-rstep="1" aria-label="التالي"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></button></div>
  ${fl.length?`<div class="msg bad">${ICON.warn}<div><b>يغيب كثيرًا:</b> ${fl.map(x=>esc(x.name)).join('، ')}. يمكن إعطاء وقته لطالب آخر.</div></div>`:''}
  <div class="sec"><h3 class="k">جدول الحضور والغياب</h3><span>${R.days.length} ${R.days.length>10?'يوم':'أيام'} دراسة</span></div>${S.rmode==='month'?'<p class="note" style="margin:-4px 2px 8px">اسحب الجدول يمينًا ويسارًا لرؤية كل الأيام، وأسماء الطلاب ثابتة.</p>':''}
@@ -360,14 +362,14 @@ async function drawReport(){
  const c2=[['#',44],['الطالب',200],['الوقت',100],['حضر',66],['متأخر',66],['غاب',66],['بعذر',66],['الغياب',80],['ملاحظة',240]];
  const sw=a=>a.reduce((s,c)=>s+c[1],0),P=36,RH=40,HH=52;
  const W=Math.max(sw(c1),sw(c2),760)+P*2;
- const n=R.rows.length,H=P+90+HH+RH*n+70+HH+RH*(n+1)+70;
+ const n=R.rows.length,H=P+90+(S.teacher?30:0)+HH+RH*n+70+HH+RH*(n+1)+70;
  const cv=document.createElement('canvas'),sc=2;cv.width=W*sc;cv.height=H*sc;
  const x=cv.getContext('2d');x.scale(sc,sc);x.direction='rtl';x.textBaseline='middle';
  const rr=(a,b,w,h,r)=>{x.beginPath();if(x.roundRect)x.roundRect(a,b,w,h,r);else x.rect(a,b,w,h)};
  x.fillStyle='#ffffff';x.fillRect(0,0,W,H);
  x.fillStyle='#0b5d45';x.fillRect(0,0,W,8);x.fillStyle='#c79a2a';x.fillRect(0,8,W,2);
  let y=P+14;
- x.fillStyle='#0f211a';x.textAlign='right';x.font='700 24px '+K;x.fillText('تقرير الحضور والغياب – دفتر الحلقة',W-P,y);
+ x.fillStyle='#0f211a';x.textAlign='right';x.font='700 24px '+K;x.fillText(S.teacher?'حلقة الشيخ '+S.teacher:'تقرير الحضور والغياب',W-P,y);if(S.teacher){y+=30;x.font='600 17px '+F;x.fillStyle='#0b5d45';x.fillText('تقرير الحضور والغياب – إدارة الحلقة',W-P,y)}
  y+=34;x.font='500 16px '+F;x.fillStyle='#4f6159';x.fillText(R.title+'  ·  عدد الطلاب: '+n,W-P,y);
  x.textAlign='left';x.font='400 13px '+F;const nd=new Date();x.fillText('صدر في '+nd.getDate()+'/'+(nd.getMonth()+1)+'/'+nd.getFullYear(),P,y);
  y+=30;
@@ -422,12 +424,16 @@ async function exportReport(kind,btn){
  }catch(e){msg.textContent='تعذّر تجهيز التقرير، حاول مرة أخرى.';msg.hidden=false}
  btn.disabled=false;btn.textContent=old;
 }
+function ideaList(){return [...S.ideas,...(S.sug||[])]}
 function ideas(){
- const L=S.ideas.slice().sort((a,b)=>(a.done?1:0)-(b.done?1:0)||String(b.created).localeCompare(String(a.created)));
+ const L=ideaList().sort((a,b)=>(a.done?1:0)-(b.done?1:0)||String(b.created).localeCompare(String(a.created)));
+ if(S.ideasLocked)return `<div class="sec"><h3 class="k">اقتراحات لتطوير التطبيق</h3></div>
+ <article class="card"><p class="note" style="margin:0 0 10px">اقتراحك يصل إلى صاحب التطبيق ليطوّره. لن يراه غيره.</p><label class="fl">اكتب اقتراحك أو مشكلة لاحظتها<textarea id="ideaTxt" rows="3" style="font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;resize:vertical"></textarea></label>
+ <div class="acts" style="margin-top:10px"><button type="button" class="btn primary" data-idea>${ICON.check} إرسال الاقتراح</button></div>${S.sent?'<p class="note" style="color:var(--ok);font-weight:700">وصل اقتراحك، جزاك الله خيرًا ✓</p>':''}</article>`;
  return `<div class="sec"><h3 class="k">ملاحظات لتطوير التطبيق</h3><span>${L.filter(i=>!i.done).length} جديدة</span></div>
  <article class="card"><label class="fl">اكتب أي فكرة أو مشكلة لاحظتها في الحلقة<textarea id="ideaTxt" rows="3" style="font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;resize:vertical" placeholder="مثلًا: أريد زرًا لتسجيل كل الطلاب حاضرين مرة واحدة"></textarea></label>
  <div class="acts" style="margin-top:10px"><button type="button" class="btn primary" data-idea>${ICON.check} حفظ الفكرة</button></div></article>
- ${L.length?L.map(i=>{const d=new Date(i.created);return `<article class="card" style="${i.done?'opacity:.6':''}"><div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start"><div><div style="white-space:pre-wrap;${i.done?'text-decoration:line-through':''}">${esc(i.text)}</div><div class="meta">${isNaN(d)?'':d.getDate()+' '+MON[d.getMonth()]}${i.reply?` · <b style="color:var(--em)">ردّ Claude:</b> ${esc(i.reply)}`:''}</div></div><button type="button" class="pill ${i.done?'p-present':'p-none'}" style="border:0;cursor:pointer;font:inherit;font-size:12px;font-weight:700" data-idone="${esc(i.id)}">${i.done?'تمت ✓':'جديدة'}</button></div></article>`}).join(''):`<p class="note">لا توجد ملاحظات بعد. كلما خطرت لك فكرة في الحلقة اكتبها هنا، ثم قل لـ Claude: «اقرأ ملاحظاتي في دفتر الحلقة».</p>`}`;
+ ${L.length?L.map(i=>{const d=new Date(i.created);return `<article class="card" style="${i.done?'opacity:.6':''}"><div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start"><div><div style="white-space:pre-wrap;${i.done?'text-decoration:line-through':''}">${esc(i.text)}</div><div class="meta">${isNaN(d)?'':d.getDate()+' '+MON[d.getMonth()]}${i.by&&i.by!==S.uid?` · من: ${esc(S.names[i.by]||'زميل')}`:''}${i.reply?` · <b style="color:var(--em)">ردّ Claude:</b> ${esc(i.reply)}`:''}</div></div><button type="button" class="pill ${i.done?'p-present':'p-none'}" style="border:0;cursor:pointer;font:inherit;font-size:12px;font-weight:700" data-idone="${esc(i.id)}">${i.done?'تمت ✓':'جديدة'}</button></div></article>`}).join(''):`<p class="note">لا توجد ملاحظات بعد. كلما خطرت لك فكرة في الحلقة اكتبها هنا، ثم قل لـ Claude: «اقرأ ملاحظاتي في إدارة الحلقة».</p>`}`;
 }
 function render(){
  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===S.view));
@@ -441,15 +447,15 @@ async function saveRec(sid,body){
  if(!S.db){S.err='الحفظ غير متاح هنا. افتح التطبيق من رابطه في Claude.';render();return false}
  const old=rec(sid,S.day)||{};
  const doc={...old,...body,studentId:sid,date:S.day,updated:new Date().toISOString()};delete doc.id;
- try{await S.db.doc('records/'+S.day+'_'+sid).set(doc);S.err='';return true}
+ try{await S.db.doc(P('records/')+S.day+'_'+sid).set(doc);S.err='';return true}
  catch(e){S.err=e&&e.code==='quota_exceeded'?'امتلأت قاعدة البيانات. احذف سجلات قديمة.':'تعذّر الحفظ، حاول مرة أخرى.';render();return false}
 }
 const go=d=>{S.day=d;S.open=null;render()};
 $('view').addEventListener('click',async e=>{
  const t=e.target.closest('button,[data-open],[data-sedit],[data-hist]');if(!t)return;
  const d=t.dataset;
- if(d.idea!==undefined){const ta=$('ideaTxt'),v=ta.value.trim();if(!v||!S.db)return;t.disabled=true;try{await S.db.collection('ideas').add({text:v,done:false,created:new Date().toISOString()});ta.value=''}catch(err){S.err='تعذّر حفظ الفكرة، حاول مرة أخرى.';render()}t.disabled=false;return}
- if(d.idone){const i=S.ideas.find(x=>x.id===d.idone);if(i&&S.db){try{await S.db.doc('ideas/'+i.id).update({done:!i.done})}catch(err){}}return}
+ if(d.idea!==undefined){const ta=$('ideaTxt'),v=ta.value.trim();if(!v||!S.db)return;t.disabled=true;try{const it={text:v,done:false,created:new Date().toISOString()};if(S.ideasLocked){const ref=S.db.doc('sug/'+S.uid),g=await ref.get();const items=(g.exists&&Array.isArray(g.data().items))?g.data().items.slice():[];items.push({...it,k:Math.random().toString(36).slice(2,10)});await ref.set({items});S.sent=1;render()}else await S.db.collection('ideas').add(it);ta.value=''}catch(err){S.err='تعذّر حفظ الفكرة، حاول مرة أخرى.';render()}t.disabled=false;return}
+ if(d.idone){const i=ideaList().find(x=>x.id===d.idone);if(i&&S.db){try{if(i.sd){const ref=S.db.doc('sug/'+i.sd),g=await ref.get();if(g.exists){const items=g.data().items.map(x=>x.k===i.k?{...x,done:!x.done}:x);await ref.set({items})}}else await S.db.doc('ideas/'+i.id).update({done:!i.done})}catch(err){}}return}
  if(d.day){go(d.day);scrollTo(0,0);return}
  if(d.go){S.view=d.go;S.edit='new';render();return}
  if(d.q){t.disabled=true;await saveRec(d.sid,{status:d.q});return}
@@ -476,18 +482,19 @@ $('view').addEventListener('click',async e=>{
   const q=n=>sf.querySelector(`[name=${n}]`).value.trim();const id=sf.dataset.sform;
   t.disabled=true;
   try{
-   if(d.sdel!==undefined)await S.db.doc('students/'+id).update({active:false});
+   if(d.sdel!==undefined)await S.db.doc(P('students/')+id).update({active:false});
    else{const body={name:q('name')||'طالب',start:q('start'),kind:q('kind'),note:q('note'),active:true};
-    if(id)await S.db.doc('students/'+id).update(body);else await S.db.collection('students').add({...body,created:new Date().toISOString()})}
+    if(id)await S.db.doc(P('students/')+id).update(body);else await S.db.collection(P('students')).add({...body,created:new Date().toISOString()})}
    S.edit=null;S.err='';render();
   }catch(err){S.err='تعذّر الحفظ، حاول مرة أخرى.';render()}return}
  if(d.sample!==undefined&&S.db){
   t.disabled=true;
-  for(const[name,start,kind]of[['طالب 1 (تجريبي)','08:00','hifz'],['طالب 2 (تجريبي)','08:30','mur'],['طالب 3 (تجريبي)','09:00','hifz']]){try{await S.db.collection('students').add({name,start,kind,note:'',active:true,created:new Date().toISOString()})}catch(err){}}
+  for(const[name,start,kind]of[['طالب 1 (تجريبي)','08:00','hifz'],['طالب 2 (تجريبي)','08:30','mur'],['طالب 3 (تجريبي)','09:00','hifz']]){try{await S.db.collection(P('students')).add({name,start,kind,note:'',active:true,created:new Date().toISOString()})}catch(err){}}
   return}
  if(d.rmode){S.rmode=d.rmode;S.ranchor=S.day;render();return}
  if(d.rstep){const k=+d.rstep;if(S.rmode==='week')S.ranchor=addDays(S.ranchor,7*k);else{const x=dt(S.ranchor);S.ranchor=iso(new Date(x.getFullYear(),x.getMonth()+k,1,12))}render();return}
  if(d.exp){exportReport(d.exp,t);return}
+ if(d.tsave!==undefined){const v=$('tName').value.trim().slice(0,60);S.teacher=v;if(S.db&&S.uid){try{await S.db.doc('data/users/'+S.uid+'/profile').set({teacher:v})}catch(e){S.err='تعذّر حفظ الاسم.'}}render();return}
 });
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.view=b.dataset.v;if(S.view==='report')S.ranchor=S.day;S.open=null;S.edit=null;render();scrollTo(0,0)});
 $('week').addEventListener('click',e=>{const b=e.target.closest('[data-day]');if(b)go(b.dataset.day)});
@@ -500,13 +507,22 @@ render();
 (async()=>{
  const db=window.claude&&window.claude.use?await window.claude.use('db'):null;
  if(!db){S.loaded=true;S.err='قاعدة البيانات غير متاحة هنا. افتح التطبيق من رابطه في Claude وأنت مسجّل الدخول.';render();return}
- S.db=db;let got=0,a=0,b=0;
+ S.db=db;
+ const user=await window.claude.use('user');S.user=user;
+ try{S.uid=user?await user.id():''}catch(e){S.uid=''}
+ if(!S.uid){S.loaded=true;S.err='سجّل الدخول إلى حسابك في Claude حتى تُحفظ بيانات حلقتك.';render();return}
+ try{S.owner=!!(await user.isOwner())}catch(e){}
+ S.base='data/users/'+S.uid+'/h/';
+ db.doc('data/users/'+S.uid+'/profile').onSnapshot(sn=>{const v=sn.exists?sn.data():null;if(v&&typeof v.teacher==='string'&&document.activeElement?.id!=='tName'){S.teacher=v.teacher;render()}},()=>{});
+ let got=0,a=0,b=0;
  const timer=setTimeout(()=>{if(got<2){S.loaded=true;S.err='تعذّر الوصول إلى البيانات حتى الآن. تأكد من الإنترنت.';render()}},10000);
  const done=()=>{if(got>=2){clearTimeout(timer);S.loaded=true;if(S.err.startsWith('تعذّر الوصول'))S.err=''}render()};
  const fail=()=>{clearTimeout(timer);S.loaded=true;S.err='انقطع الاتصال بالبيانات. أعد فتح التطبيق.';render()};
- const unS=db.collection('students').onSnapshot(sn=>{S.students=sn.docs.map(x=>({id:x.id,...x.data()}));if(!a&&!sn.metadata.fromCache){a=1;got++}done()},fail);
- const unI=db.collection('ideas').onSnapshot(sn=>{S.ideas=sn.docs.map(x=>({id:x.id,...x.data()}));if(S.view==='ideas')render()},()=>{});
- const unR=db.collection('records').where('date','>=',addDays(iso(new Date()),-120)).onSnapshot(sn=>{S.records=sn.docs.map(x=>({id:x.id,...x.data()}));if(!b&&!sn.metadata.fromCache){b=1;got++}done()},fail);
+ const unS=db.collection(P('students')).onSnapshot(sn=>{S.students=sn.docs.map(x=>({id:x.id,...x.data()}));if(!a&&!sn.metadata.fromCache){a=1;got++}done()},fail);
+ S.ideasLocked=!S.owner;
+ if(S.owner){db.collection('ideas').onSnapshot(sn=>{S.ideas=sn.docs.map(x=>({id:x.id,...x.data()}));if(S.view==='ideas')render()},()=>{});
+ db.collection('sug').onSnapshot(async sn=>{S.sug=[];sn.docs.forEach(x=>{const it=(x.data()||{}).items;if(Array.isArray(it))it.forEach(o=>S.sug.push({...o,id:'s_'+x.id+'_'+o.k,sd:x.id,by:x.id}))});const ids=[...new Set(S.sug.map(i=>i.by))].filter(i=>!(i in S.names));if(ids.length&&S.user){try{const ps=await S.user.profiles(ids);ids.forEach(i=>S.names[i]=(ps[i]&&ps[i].name)||'')}catch(e){}}if(S.view==='ideas')render()},()=>{})}
+ const unR=db.collection(P('records')).where('date','>=',addDays(iso(new Date()),-120)).onSnapshot(sn=>{S.records=sn.docs.map(x=>({id:x.id,...x.data()}));if(!b&&!sn.metadata.fromCache){b=1;got++}done()},fail);
 })();
 }
 </script>
