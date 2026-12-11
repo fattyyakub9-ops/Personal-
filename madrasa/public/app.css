@@ -299,6 +299,7 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
 .htab tr:last-child td{border-bottom:0}
 .hrowf{display:grid;grid-template-columns:1fr 1.3fr 1fr auto;gap:6px;margin-bottom:6px;align-items:center}
 .hrowf input,.hrowf select{min-width:0;width:100%;min-height:40px;padding:6px 8px;font-size:14px}
+.rates{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14.5px;margin-bottom:6px}.rates b{color:var(--em)}
 /* ───────────── public homepage ───────────── */
 .ld{--night:#05211a;--night2:#0b3d2e;--goldl:#e7c46e;--cream:#f8f6f0;--ldcard:#fff;--ldink:#10231c;--ldmute:#55685f;--ldline:#e5e2d8;
   background:var(--cream);color:var(--ldink);overflow-x:clip}

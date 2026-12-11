@@ -362,7 +362,7 @@ function sheetStudentView(id) {
     : `<p class="note">${t('studentAccountHint')}</p><button class="btn sm primary" data-act="studentLogin" data-v="${id}">${ic('key', 16)} ${t('createLogin')}</button>`;
   return `${profileHtml(s)}
    <h3 class="h3">${t('studentAccount')}</h3>${acc}
-   <h3 class="h3">${t('studentHistory')}</h3><div class="legend">${['present', 'late', 'absent', 'excused'].map(k => `<span><i class="dot ${k}"></i>${t(k)} <b>${c[k]}</b></span>`).join('')}</div>
+   <h3 class="h3">${t('studentHistory')}</h3><div class="rates"><span>${t('presRate')}: <b>${rateOf(marks.map(x => x.marks[id]))}</b></span><span>${t('thisMonth')}: <b>${rateOf(marks.filter(x => x.date.slice(0, 7) === todayIso().slice(0, 7)).map(x => x.marks[id]))}</b></span></div><div class="legend">${['present', 'late', 'absent', 'excused'].map(k => `<span><i class="dot ${k}"></i>${t(k)} <b>${c[k]}</b></span>`).join('')}</div>
    ${marks.length ? `<div class="hist">${marks.slice(0, 12).map(x => { const m = x.marks[id], g = gById(x.groupId); return `<div class="hrow"><span class="mk ${m.status}">${markSym(m.status)}</span><span class="grow">${fmt(x.date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${esc(g ? gTitle(g) : '')}${m.hifz && m.hifz.surah ? ` · ${SUR[m.hifz.surah - 1]} ${esc(m.hifz.from)}–${esc(m.hifz.to)}` : ''}${m.grade ? ' · ' + t(GR.find(x => x[0] === m.grade)?.[1] || '') : ''}${m.reason ? ' · ' + esc(m.reason) : ''}</span></div>`; }).join('')}</div>` : ''}
    <div class="acts"><button class="btn primary" data-act="studentForm" data-v="${id}">${t('edit')}</button><button class="btn" data-act="closeSheet">${t('close')}</button></div>`;
 }
@@ -720,12 +720,14 @@ function slotForm(g, s, m, kind) {
    ${field(t('note'), inp('note', m.note, 'maxlength="200"'), t('optional'))}
    <div class="acts"><button class="btn primary">${ic('check', 18)} ${t('save')}</button><button type="button" class="btn" data-act="closeSlot">${t('cancel')}</button></div></form>`;
 }
+// share of recorded days the student came (present or late); '—' when nothing is recorded
+const rateOf = ms => { const n = ms.filter(m => m && m.status).length; return n ? Math.round(ms.filter(m => m && (m.status === 'present' || m.status === 'late')).length / n * 100) + '%' : '—'; };
 function weekGrid(g) {
   const days = weekOf(S.day).filter(d => groupDays(g).includes(dt(d).getDay())), st = groupStudents(g);
   if (!st.length) return '';
-  return `<section class="card"><h3 class="h3">${t('weekGrid')}</h3><div class="tablewrap"><table class="grid"><thead><tr><th>#</th><th class="nm">${t('students')}</th>${days.map(d => `<th>${dayName(dt(d).getDay(), 'short')}<small>${dt(d).getDate()}</small></th>`).join('')}<th>${t('absences')}</th></tr></thead><tbody>
-  ${st.map((s, i) => { let ab = 0; const cells = days.map(d => { const x = sessionOf(g.id, d), m = x && x.marks && x.marks[s.id]; if (m && m.status === 'absent') ab++; return `<td>${m ? `<span class="mk ${m.status}">${markSym(m.status)}</span>` : (d <= todayIso() ? '<span class="mk e">·</span>' : '')}</td>`; }).join('');
-    return `<tr><td class="n">${i + 1}</td><td class="nm">${esc(s.name)}</td>${cells}<td class="n ${ab >= 2 ? 'hi' : ''}">${ab}</td></tr>`; }).join('')}</tbody></table></div></section>`;
+  return `<section class="card"><h3 class="h3">${t('weekGrid')}</h3><div class="tablewrap"><table class="grid"><thead><tr><th>#</th><th class="nm">${t('students')}</th>${days.map(d => `<th>${dayName(dt(d).getDay(), 'short')}<small>${dt(d).getDate()}</small></th>`).join('')}<th>${t('presRate')}</th></tr></thead><tbody>
+  ${st.map((s, i) => { const ms = []; const cells = days.map(d => { const x = sessionOf(g.id, d), m = x && x.marks && x.marks[s.id]; ms.push(m); return `<td>${m ? `<span class="mk ${m.status}">${markSym(m.status)}</span>` : (d <= todayIso() ? '<span class="mk e">·</span>' : '')}</td>`; }).join('');
+    return `<tr><td class="n">${i + 1}</td><td class="nm">${esc(s.name)}</td>${cells}<td class="n">${rateOf(ms)}</td></tr>`; }).join('')}</tbody></table></div></section>`;
 }
 function vClassDay(g) {
   const ses = sessionOf(g.id, S.day), marks = (ses && ses.marks) || {}, L = (ses && ses.lesson) || {};
