@@ -603,7 +603,11 @@ function vStaffDay() {
    <div class="legend">${['present', 'late', 'absent', 'excused'].map(k => `<span><i class="dot ${k}"></i>${t(k)} <b>${c[k]}</b></span>`).join('')}</div>
    <div class="daytot">${ic('clock', 18)} ${t('dayHours')}: <b>${hm(tot)}</b></div></section>
   <p class="hint noprint">${t('timesHint')}</p>
-  <section class="card"><div class="att">${rows}</div></section>${printBtn()}` : empty(t('noStaff'))}`;
+  <section class="card noprint"><div class="att">${rows}</div></section>
+  <table class="grid printonly"><thead><tr><th>#</th><th>${t('fullName')}</th><th>${t('status')}</th><th>${t('checkIn')}</th><th>${t('checkOut')}</th><th>${t('workHours')}</th></tr></thead><tbody>${(() => { let sc = ''; return P.map((p, i) => { const x = markOf(d, p.key), w = workMin(x), off = x && (x.status === 'absent' || x.status === 'excused');
+    const h = p.sec !== sc ? `<tr class="psec"><td colspan="6">${t(p.sec)}</td></tr>` : ''; sc = p.sec;
+    return h + `<tr><td>${i + 1}</td><td><b>${esc(p.name)}</b><br><small>${esc(p.job)}</small></td><td class="${x ? x.status : ''}">${x ? t(x.status) : '—'}</td><td>${!off && x && x.time ? fmtTime(x.time) : '—'}</td><td>${!off && x && x.out ? fmtTime(x.out) : '—'}</td><td><b>${off || !x ? '—' : w === -1 ? t('outBeforeIn') : hm(w)}</b></td></tr>`; }).join(''); })()}</tbody>
+   <tfoot><tr><td colspan="5">${t('dayHours')}</td><td>${hm(tot)}</td></tr></tfoot></table>${printBtn()}` : empty(t('noStaff'))}`;
 }
 function periodDays(mode) {
   if (mode === 'week') { const w = weekOf(S.sweek || (S.sweek = weekOf(todayIso())[0])); return { days: w.filter(d => workDays().includes(dt(d).getDay()) && d <= todayIso()), title: `${fmt(w[0], { day: 'numeric', month: 'short' })} – ${fmt(w[6], { day: 'numeric', month: 'short', year: 'numeric' })}` }; }
