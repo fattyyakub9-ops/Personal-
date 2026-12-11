@@ -181,7 +181,7 @@ button.row:hover{border-color:var(--em)}
 .pick label{display:flex;align-items:center;gap:10px;min-height:32px;cursor:pointer}
 .pick label input{width:20px;height:20px;accent-color:var(--em)}
 .pick small{color:var(--mute);margin-inline-start:auto}
-.pick .slot{display:none;grid-template-columns:120px 1fr;gap:6px;margin-top:6px}
+.pick .slot{display:none;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
 .pick.on .slot{display:grid}
 .pick .slot input,.pick .slot select{min-height:40px;padding:6px 8px;font-size:14px;background:var(--card)}
 .hist{display:grid;gap:4px;margin-bottom:14px}
@@ -282,3 +282,11 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
 }
 
 .btn.ghostlight{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.25);color:#fff;white-space:nowrap}
+
+.pick .slot .sl{display:flex;flex-direction:column;gap:3px}
+.pick .slot .sl small{font-size:12px;color:var(--mute);font-weight:600}
+.gtime{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:10px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line);color:var(--em)}
+.gtime span{color:var(--mute);font-weight:600}.gtime b{margin-inline-start:auto;font-size:17px;color:var(--ink)}
+.tchip{flex:none;min-width:58px;height:40px;padding:0 8px;border-radius:12px;display:grid;place-items:center;background:var(--em);color:#fff;font-weight:800;font-size:15px}
+.tchip.none{background:var(--bg);color:var(--mute);border:1px solid var(--line)}
+.pick .slot .sl input,.pick .slot .sl select{width:100%;min-width:0}

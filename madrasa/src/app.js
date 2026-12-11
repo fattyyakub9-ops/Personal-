@@ -414,11 +414,11 @@ function sheetGroupForm(id, kind) {
    ${field(t('teacher'), `<select name="teacherId" required><option value="">${t('chooseTeacher')}</option>${tchs.map(x => `<option value="${x.id}" ${g.teacherId === x.id ? 'selected' : ''}>${esc(x.name)} (${esc(x.code)})</option>`).join('')}</select>`)}
    ${field(t('days'), `<div class="daypick">${ordered.map(d => `<label><input type="checkbox" name="day" value="${d}" ${(g.days || []).includes(d) ? 'checked' : ''}><span>${dayName(d, 'short')}</span></label>`).join('')}</div>`)}
    <div class="two">${field(t('startTime'), inp('start', g.start, 'type="time"'))}${field(t('endTime'), inp('end', g.end, 'type="time"'))}</div>
-   <h3 class="h3">${t('assignStudents')} <small id="selCount">${(g.studentIds || []).length}</small></h3>
+   <h3 class="h3">${t('assignStudents')} <small id="selCount">${(g.studentIds || []).length}</small></h3>${cls ? '' : `<p class="note">${t('slotHint')}</p>`}
    <div class="searchbox">${ic('search', 18)}<input id="sq" placeholder="${t('searchStudents')}" aria-label="${t('search')}"></div>
    <div class="picklist">${studs.map(s => { const on = (g.studentIds || []).includes(s.id);
      return `<div class="pick ${on ? 'on' : ''}" data-level="${esc(s.level || '')}" data-name="${esc(String(s.name).toLowerCase())} ${esc(s.regNo || '')}"><label><input type="checkbox" name="sid" value="${s.id}" ${on ? 'checked' : ''}><b>${esc(s.name)}</b><small dir="ltr">${esc(s.regNo || '')}</small></label>
-      ${cls ? '' : `<div class="slot"><input type="time" name="slot_${s.id}" value="${esc((g.slots || {})[s.id] || '')}" aria-label="${t('slotTime')}"><select name="kind_${s.id}" aria-label="${t('kindHifz')}"><option value="hifz">${t('kindHifz')}</option><option value="mur" ${(g.kinds || {})[s.id] === 'mur' ? 'selected' : ''}>${t('kindMur')}</option></select></div>`}</div>`; }).join('') || `<p class="note">${t('noStudents')}</p>`}</div>
+      ${cls ? '' : `<div class="slot"><label class="sl"><small>${t('slotTime')} · ${t('optional')}</small><input type="time" name="slot_${s.id}" value="${esc((g.slots || {})[s.id] || '')}"></label><label class="sl"><small>${t('studyKind')}</small><select name="kind_${s.id}"><option value="hifz">${t('kindHifz')}</option><option value="mur" ${(g.kinds || {})[s.id] === 'mur' ? 'selected' : ''}>${t('kindMur')}</option></select></label></div>`}</div>`; }).join('') || `<p class="note">${t('noStudents')}</p>`}</div>
    <div class="acts sticky"><button class="btn primary">${ic('check', 18)} ${t('save')}</button><button type="button" class="btn" data-act="closeSheet">${t('cancel')}</button></div></form>`;
 }
 async function saveGroup(f, id, kind) {
@@ -613,11 +613,13 @@ function lastHifz(g, sid) {
 }
 function vHalaqaDay(g) {
   const ses = sessionOf(g.id, S.day), marks = (ses && ses.marks) || {};
-  const st = groupStudents(g).sort((a, b) => String((g.slots || {})[a.id] || '99').localeCompare(String((g.slots || {})[b.id] || '99')));
+  const sl = g.slots || {}, st = groupStudents(g).sort((a, b) => String(sl[a.id] || '99').localeCompare(String(sl[b.id] || '99')) || String(a.name).localeCompare(String(b.name), locale()));
   if (!st.length) return empty(t('noStudents'));
-  return tallyCard(g, ses) + `<div class="cards">${st.map(s => { const m = marks[s.id], open = S.open === s.id, kind = (g.kinds || {})[s.id] || 'hifz', slot = (g.slots || {})[s.id];
+  const anySlot = st.some(s => sl[s.id]);
+  const banner = g.start || g.end ? `<div class="gtime">${ic('clock', 18)}<span>${t('groupTime')}</span><b><bdi>${g.start ? fmtTime(g.start) : '—'}</bdi>${g.end ? ` – <bdi>${fmtTime(g.end)}</bdi>` : ''}</b></div>` : '';
+  return banner + tallyCard(g, ses) + `<div class="cards">${st.map(s => { const m = marks[s.id], open = S.open === s.id, kind = (g.kinds || {})[s.id] || 'hifz', slot = (g.slots || {})[s.id];
     let det = ''; if (m) { if (m.hifz && m.hifz.surah) det += `<span>${t('hifz')}: <b>${SUR[m.hifz.surah - 1]} ${esc(m.hifz.from)}–${esc(m.hifz.to)}</b></span>`; if (m.review) det += `<span>${t('review')}: <b>${esc(m.review)}</b></span>`; if (m.grade) det += `<span>${t('assessment')}: <b>${t(GR.find(x => x[0] === m.grade)?.[1] || '')}</b></span>`; if (m.reason) det += `<span>${t('reason')}: <b>${esc(m.reason)}</b></span>`; }
-    return `<article class="scard ${m ? m.status : ''}"><div class="shead"><div class="av">${esc(String(s.name).trim()[0] || '?')}</div><div class="grow"><b>${esc(s.name)}</b><span class="meta">${slot ? fmtTime(slot) + ' · ' : ''}${t(kind === 'mur' ? 'kindMur' : 'kindHifz')}</span></div>${m ? pill(t(m.status), m.status) : pill(t('notRecorded'), 'none')}</div>
+    return `<article class="scard ${m ? m.status : ''}"><div class="shead">${anySlot ? `<div class="tchip ${slot ? '' : 'none'}">${slot ? fmtTime(slot) : '—'}</div>` : `<div class="av">${esc(String(s.name).trim()[0] || '?')}</div>`}<div class="grow"><b>${esc(s.name)}</b><span class="meta">${t(kind === 'mur' ? 'kindMur' : 'kindHifz')}</span></div>${m ? pill(t(m.status), m.status) : pill(t('notRecorded'), 'none')}</div>
     ${det ? `<div class="det">${det}</div>` : ''}
     ${open ? slotForm(g, s, m, kind) : `<div class="qk"><button class="btn ok" data-act="quick" data-st="present" data-v="${s.id}">${ic('check', 16)} ${t('present')}</button><button class="btn no" data-act="quick" data-st="absent" data-v="${s.id}">${ic('x', 16)} ${t('absent')}</button><button class="btn sq" data-act="openSlot" data-v="${s.id}" aria-label="${t('details')}">${ic('dots', 18)}</button></div>`}</article>`; }).join('')}</div>` + weekGrid(g);
 }
