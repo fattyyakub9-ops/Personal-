@@ -1,5 +1,6 @@
 import { t, setLang, getLang, savedLang, LANGS, locale } from './i18n.js';
 import { auth, db, createAccount } from './fb.js';
+import { vLanding, initLanding, stopLanding, landingAct } from './landing.js';
 import { SUR, AY } from './quran.js';
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail, updatePassword } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc, collection, query, where, onSnapshot, writeBatch } from 'firebase/firestore';
@@ -69,13 +70,13 @@ const weekOf = s => { const d = dt(s), back = (d.getDay() - weekStart() + 7) % 7
 const sessionOf = (gid, day) => S.sessions.find(x => x.groupId === gid && x.date === day);
 
 /* ───────────── boot & auth ───────────── */
-setLang(savedLang() || 'ar');
-S.screen = savedLang() ? 'role' : 'lang';
+// first visit: follow the browser language (Arabic, French, otherwise English)
+setLang(savedLang() || (/^ar/i.test(navigator.language || '') ? 'ar' : /^fr/i.test(navigator.language || '') ? 'fr' : 'en'));
 
 onAuthStateChanged(auth, async user => {
   stop();
   S.user = user; S.role = null; S.instId = null; S.inst = null; S.me = null; S.gid = null; S.sheet = null;
-  if (!user) { if (S.screen === 'boot' || S.screen === 'main' || S.screen === 'admin' || S.screen === 'pending' || S.screen === 'loading') S.screen = 'role'; render(); return; }
+  if (!user) { if (S.screen === 'boot' || S.screen === 'main' || S.screen === 'admin' || S.screen === 'pending' || S.screen === 'loading') S.screen = S.err ? 'role' : 'landing'; render(); return; }
   S.screen = 'loading'; render();
   try { await resolveRole(user); } catch (e) { console.error(e); S.err = errMsg(e); S.screen = 'role'; await signOut(auth); }
   render();
@@ -196,7 +197,7 @@ function vLang() {
   ${Object.entries(LANGS).map(([k, v]) => `<button class="choice" data-act="pickLang" data-v="${k}" lang="${k}"><b>${v.name}</b></button>`).join('')}</div></section></main>`;
 }
 function vRole() {
-  return `<main class="auth"><div class="toprow">${langBtn()}</div><div class="brandbig">${logo(76)}<h1>${t('app')}</h1><p>${t('tagline')}</p></div>${errBox()}
+  return `<main class="auth"><div class="toprow"><button class="iconbtn" data-act="go" data-v="landing">${ic('back')}<span>${t('homePage')}</span></button>${langBtn()}</div><div class="brandbig">${logo(76)}<h1>${t('app')}</h1><p>${t('tagline')}</p></div>${errBox()}
   <section class="card"><h2 class="h2">${t('chooseRole')}</h2><div class="roles">
    <button class="role" data-act="go" data-v="dirLogin">${ic('shield', 28)}<b>${t('roleDirector')}</b><span>${t('roleDirectorHint')}</span></button>
    <button class="role" data-act="go" data-v="tLogin">${ic('teacher', 28)}<b>${t('roleTeacher')}</b><span>${t('roleTeacherHint')}</span></button>
@@ -767,6 +768,7 @@ function render() {
   const scr = S.screen;
   let html;
   if (scr === 'boot' || scr === 'loading') html = `<div class="splash">${logo(72)}<p>${t('loading')}</p></div>`;
+  else if (scr === 'landing') html = vLanding(logo);
   else if (scr === 'lang') html = vLang();
   else if (scr === 'role') html = vRole();
   else if (scr === 'dirLogin') html = vDirLogin();
@@ -784,6 +786,7 @@ function render() {
   document.body.classList.toggle('locked', sheetOpen);
   if (keep != null && $('q')) { $('q').focus(); $('q').setSelectionRange(keep, keep); }
   renderToast();
+  if (scr === 'landing') initLanding(); else stopLanding();
 }
 function renderToast() { const el = $('toast'); if (el) { el.textContent = S.toast; el.className = S.toast ? 'show' : ''; } }
 const openSheet = sh => { S.err = ''; S.sheet = sh; S.sheetKey = null; render(); };
@@ -796,9 +799,10 @@ document.addEventListener('click', async e => {
   e.preventDefault();
   try {
     switch (a) {
-      case 'pickLang': setLang(v); if (S.screen === 'lang') S.screen = 'role'; if (S.sheet && S.sheet.k === 'lang') S.sheet = null; S.sheetKey = null; render(); break;
+      case 'pickLang': setLang(v); if (S.screen === 'lang') S.screen = 'landing'; if (S.sheet && S.sheet.k === 'lang') S.sheet = null; S.sheetKey = null; render(); break;
       case 'langSheet': openSheet({ k: 'lang' }); break;
-      case 'go': S.err = ''; S.screen = v; render(); break;
+      case 'go': S.err = ''; S.screen = v; render(); scrollTo(0, 0); break;
+      case 'ldScroll': case 'ldSlide': case 'ldPause': landingAct(a, v); break;
       case 'signOut': stop(); S.sheet = null; try { localStorage.removeItem('instId'); } catch (x) {} await signOut(auth); break;
       case 'tab': S.tab = v; S.gid = null; S.sheet = null; S.err = ''; render(); scrollTo(0, 0); break;
       case 'copy': try { await navigator.clipboard.writeText(v); toast(t('copied')); } catch (x) { toast(v); } break;
