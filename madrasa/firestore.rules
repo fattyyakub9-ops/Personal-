@@ -10,7 +10,9 @@ service cloud.firestore {
     function isManager(i) { return isMember(i) && mem(i).role in ['director', 'admin']; }
     function isDirector(i) { return isMember(i) && mem(i).role == 'director'; }
     function isTeacher(i) { return isMember(i) && mem(i).role == 'teacher'; }
+    function isStudent(i) { return isMember(i) && mem(i).role == 'student'; }
     function myTid(i) { return mem(i).teacherId; }
+    function mySid(i) { return mem(i).studentId; }
     function inst(i) { return get(/databases/$(db)/documents/institutions/$(i)).data; }
 
     // Platform owners: created by hand in the Firebase console only.
@@ -41,7 +43,7 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // "INSTCODE_TEACHERCODE" -> sign-in e-mail of that teacher account.
+    // "INSTCODE_TEACHERCODE" / "INSTCODE_STUDENTNO" -> sign-in e-mail of that account.
     match /logins/{key} {
       allow get: if true;
       allow list: if false;
@@ -63,11 +65,11 @@ service cloud.firestore {
         allow get: if signedIn() && (uid() == m || isManager(i) || isAdmin());
         allow list: if isManager(i) || isAdmin();
         allow create, update: if isAdmin()
-          || (isDirector(i) && request.resource.data.role in ['teacher', 'admin'] && m != uid())
-          || (isManager(i) && request.resource.data.role == 'teacher' && (resource == null || resource.data.role == 'teacher'));
+          || (isDirector(i) && request.resource.data.role in ['teacher', 'admin', 'student'] && m != uid())
+          || (isManager(i) && request.resource.data.role in ['teacher', 'student'] && (resource == null || resource.data.role in ['teacher', 'student']));
         allow delete: if isAdmin()
           || (isDirector(i) && resource.data.role != 'director')
-          || (isManager(i) && resource.data.role == 'teacher');
+          || (isManager(i) && resource.data.role in ['teacher', 'student']);
       }
       match /teachers/{t} {
         allow read: if isManager(i) || (isTeacher(i) && myTid(i) == t);
@@ -75,10 +77,20 @@ service cloud.firestore {
       }
       match /students/{s} {
         allow read: if isManager(i) || (isTeacher(i) && myTid(i) in resource.data.teacherIds);
+        // a student sees only their own record
+        allow get: if isStudent(i) && mySid(i) == s;
         allow write: if isManager(i);
       }
+      // Student photos, kept apart so student lists stay light.
+      match /photos/{s} {
+        allow get: if isManager(i) || (isStudent(i) && mySid(i) == s)
+          || (isTeacher(i) && myTid(i) in get(/databases/$(db)/documents/institutions/$(i)/students/$(s)).data.teacherIds);
+        allow list: if isManager(i);
+        allow write: if isManager(i) && (request.resource == null || (request.resource.data.data is string && request.resource.data.data.size() < 300000));
+      }
       match /groups/{g} {
-        allow read: if isManager(i) || (isTeacher(i) && resource.data.teacherId == myTid(i));
+        allow read: if isManager(i) || (isTeacher(i) && resource.data.teacherId == myTid(i))
+          || (isStudent(i) && mySid(i) in resource.data.studentIds);
         allow write: if isManager(i);
       }
       // Staff and their daily attendance: managers only.

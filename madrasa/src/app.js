@@ -49,7 +49,7 @@ const ic = (n, s = 20) => `<svg class="ic" width="${s}" height="${s}" viewBox="0
 
 /* ───────────── state ───────────── */
 const S = {
-  screen: 'boot', user: null, role: null, instId: null, inst: null, me: null, teacherId: null,
+  screen: 'boot', user: null, role: null, instId: null, inst: null, me: null, teacherId: null, studentId: null, photos: {},
   students: [], teachers: [], groups: [], sessions: [], staff: [], staffAtt: [], apps: [], insts: [],
   tab: 'home', gid: null, day: todayIso(), open: null, sheet: null, err: '', q: '', fstatus: 'active', flevel: '', toast: '', busy: false,
   subs: [],
@@ -107,8 +107,8 @@ async function enterInst(user, instId) {
   if (!me.active) { S.err = t('errInactive'); await signOut(auth); return; }
   S.me = me; S.instId = instId;
   try { localStorage.setItem('instId', instId); } catch (e) {}
-  S.role = me.role === 'teacher' ? 'teacher' : me.role === 'admin' ? 'admin_staff' : 'director';
-  S.teacherId = me.teacherId || null;
+  S.role = me.role === 'teacher' ? 'teacher' : me.role === 'student' ? 'student' : me.role === 'admin' ? 'admin_staff' : 'director';
+  S.teacherId = me.teacherId || null; S.studentId = me.studentId || null; S.photos = {};
   S.tab = 'home'; S.day = todayIso(); S.screen = 'main';
   listenInst();
 }
@@ -116,7 +116,10 @@ async function enterInst(user, instId) {
 function listenInst() {
   const sub = (q, k, after) => S.subs.push(onSnapshot(q, sn => { S[k] = sn.docs.map(d => ({ id: d.id, ...d.data() })); after && after(); render(); }, e => { console.error(k, e); S.err = errMsg(e); render(); }));
   S.subs.push(onSnapshot(doc(db, 'institutions', S.instId), d => { S.inst = d.exists() ? { id: d.id, ...d.data() } : null; render(); }, e => console.error(e)));
-  if (S.role === 'teacher') {
+  if (S.role === 'student') {
+    S.subs.push(onSnapshot(doc(db, instPath('students/' + S.studentId)), d => { S.students = d.exists() ? [{ id: d.id, ...d.data() }] : []; render(); }, e => { console.error(e); S.err = errMsg(e); render(); }));
+    sub(query(collection(db, instPath('groups')), where('studentIds', 'array-contains', S.studentId)), 'groups');
+  } else if (S.role === 'teacher') {
     sub(query(collection(db, instPath('groups')), where('teacherId', '==', S.teacherId)), 'groups');
     sub(query(collection(db, instPath('students')), where('teacherIds', 'array-contains', S.teacherId)), 'students');
     sub(query(collection(db, instPath('sessions')), where('teacherId', '==', S.teacherId)), 'sessions');
@@ -143,6 +146,44 @@ const langBtn = () => `<button class="iconbtn" data-act="langSheet" aria-label="
 const errBox = () => S.err ? `<div class="msg bad" role="alert">${esc(S.err)}</div>` : '';
 const empty = (title, body = '') => `<div class="empty"><b>${title}</b>${body ? `<p>${body}</p>` : ''}</div>`;
 const pill = (txt, cls = '') => `<span class="pill ${cls}">${esc(txt)}</span>`;
+// student photos live in photos/{id}; loaded once and dropped into every <img data-photo=id>
+function loadPhoto(id) {
+  if (id in S.photos) return; S.photos[id] = null;
+  getDoc(doc(db, instPath('photos/' + id))).then(d => { S.photos[id] = d.exists() ? d.data().data : ''; document.querySelectorAll(`img[data-photo="${id}"]`).forEach(i => { i.src = S.photos[id]; i.hidden = !S.photos[id]; }); }).catch(() => { S.photos[id] = ''; });
+}
+const avatar = (s, cls = '') => { const ch = esc(String(s.name || '').trim()[0] || '?'); if (!s.hasPhoto) return `<div class="av ${cls}">${ch}</div>`; loadPhoto(s.id); const src = S.photos[s.id];
+  return `<div class="av ph ${cls}"><span>${ch}</span><img data-photo="${s.id}" alt="" ${src ? `src="${src}"` : 'hidden'}></div>`; };
+const enrolled = s => (s.status || 'active') === 'active';
+const RES = [['current', 'resCurrent', 'excused'], ['pass', 'resPass', 'present'], ['fail', 'resFail', 'absent']];
+const schoolYear = () => { const d = new Date(), y = d.getFullYear(); return d.getMonth() >= 8 ? `${y}/${y + 1}` : `${y - 1}/${y}`; };
+const histRow = (h = {}) => `<div class="hrowf"><input name="hYear" value="${esc(h.year || '')}" placeholder="${schoolYear()}" maxlength="20" dir="ltr" aria-label="${t('schoolYear')}"><input name="hLevel" value="${esc(h.level || '')}" list="lvlList" maxlength="40" placeholder="${t('level')}" aria-label="${t('level')}"><select name="hRes" aria-label="${t('result')}"><option value="">—</option>${RES.map(([v, k]) => `<option value="${v}" ${h.result === v ? 'selected' : ''}>${t(k)}</option>`).join('')}</select><button type="button" class="iconbtn" data-act="delHist" aria-label="${t('delete')}">${ic('x', 16)}</button></div>`;
+function histTable(s) {
+  const H = (s.history || []).slice().sort((a, b) => String(b.year).localeCompare(String(a.year)));
+  if (!H.length) return `<p class="note">${t('noHistory')}</p>`;
+  return `<table class="htab"><thead><tr><th>${t('schoolYear')}</th><th>${t('level')}</th><th>${t('result')}</th></tr></thead><tbody>${H.map(h => { const r = RES.find(x => x[0] === h.result);
+    return `<tr><td dir="ltr">${esc(h.year || '—')}</td><td>${esc(h.level || '—')}</td><td>${r ? pill(t(r[1]), r[2]) : '—'}</td></tr>`; }).join('')}</tbody></table>`;
+}
+// the profile a student sees, and the top of the director's student sheet
+function profileHtml(s, own) {
+  const gs = own ? S.groups : (s.groupIds || []).map(gById).filter(Boolean);
+  const kv = (k, v, ltr) => v ? `<div class="kv"><span>${t(k)}</span><b ${ltr ? 'dir="ltr"' : ''}>${esc(v)}</b></div>` : '';
+  const d = x => x && fmt(x, { dateStyle: 'long' });
+  return `<div class="profile">${avatar(s, 'xl')}<h2 class="h2">${esc(s.name)}</h2><div class="meta"><span dir="ltr">${esc(s.regNo || '')}</span></div>
+   <div class="enr">${t('enrollStatus')}: ${enrolled(s) ? pill(t('enrolled'), 'present') : pill(t('notEnrolled'), 'absent')}</div></div>
+   <div class="kvs">${kv('studentNo', s.regNo, 1)}${kv('currentLevel', s.level)}${kv('joinDate', d(s.joinDate))}${kv('birthDate', d(s.birthDate))}${kv('regDate', d(s.regDate))}${own ? '' : kv('phone', s.phone, 1) + kv('guardianName', s.guardianName) + kv('guardianPhone', s.guardianPhone, 1) + kv('address', s.address) + kv('notes', s.notes)}</div>
+   <h3 class="h3">${t(own ? 'myGroups' : 'groupsOfStudent')}</h3>${gs.length ? `<div class="tags">${gs.map(g => pill(gTitle(g) + (own ? '' : ' · ' + ((tById(g.teacherId) || {}).name || '')), g.kind)).join('')}</div>` : `<p class="note">${t('notAssigned')}</p>`}
+   <h3 class="h3">${t('gradeHistory')}</h3>${histTable(s)}`;
+}
+async function readPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+    const N = 240, c = document.createElement('canvas'); c.width = c.height = N;
+    const m = Math.min(img.naturalWidth, img.naturalHeight), x = c.getContext('2d');
+    x.drawImage(img, (img.naturalWidth - m) / 2, (img.naturalHeight - m) / 2, m, m, 0, 0, N, N);
+    return c.toDataURL('image/jpeg', 0.78);
+  } finally { URL.revokeObjectURL(url); }
+}
 const STL = { present: 'present', late: 'late', absent: 'absent', excused: 'excused' };
 const MK = { present: '✓', late: 'L', absent: '✗', excused: 'E' };
 const markSym = st => getLang() === 'ar' ? ({ present: '✓', late: 'م', absent: '✗', excused: 'ع' })[st] : MK[st];
@@ -159,6 +200,7 @@ function vRole() {
   <section class="card"><h2 class="h2">${t('chooseRole')}</h2><div class="roles">
    <button class="role" data-act="go" data-v="dirLogin">${ic('shield', 28)}<b>${t('roleDirector')}</b><span>${t('roleDirectorHint')}</span></button>
    <button class="role" data-act="go" data-v="tLogin">${ic('teacher', 28)}<b>${t('roleTeacher')}</b><span>${t('roleTeacherHint')}</span></button>
+   <button class="role" data-act="go" data-v="sLogin">${ic('users', 28)}<b>${t('roleStudent')}</b><span>${t('roleStudentHint')}</span></button>
   </div></section></main>`;
 }
 const authHead = title => `<main class="auth"><div class="toprow"><button class="iconbtn" data-act="go" data-v="role">${ic('back')}<span>${t('back')}</span></button>${langBtn()}</div><div class="brandbig sm">${logo(56)}<h1>${title}</h1></div>${errBox()}`;
@@ -182,10 +224,10 @@ function vDirSignup() {
    <button class="btn primary wide" ${S.busy ? 'disabled' : ''}>${t('signUp')}</button></form>
    <button class="btn ghost wide" data-act="go" data-v="dirLogin">${t('haveAccount')}</button></main>`;
 }
-function vTLogin() {
-  return authHead(t('tLogin')) + `<form class="card form" data-form="tLogin"><p class="note">${t('tLoginHint')}</p>
+function vTLogin(st) {
+  return authHead(t(st ? 'sLogin' : 'tLogin')) + `<form class="card form" data-form="tLogin"><p class="note">${t(st ? 'sLoginHint' : 'tLoginHint')}</p>
    ${field(t('instCode'), inp('inst', '', 'required autocapitalize="characters" autocomplete="organization" dir="ltr" class="code"'))}
-   ${field(t('teacherCode'), inp('code', '', 'required autocapitalize="characters" autocomplete="username" dir="ltr" class="code"'))}
+   ${field(t(st ? 'studentNo' : 'teacherCode'), inp('code', '', st ? `required autocomplete="username" dir="ltr" class="code" placeholder="2026-0001"` : 'required autocapitalize="characters" autocomplete="username" dir="ltr" class="code"'))}
    ${field(t('password'), inp('password', '', 'type="password" required autocomplete="current-password" dir="ltr" inputmode="numeric"'))}
    <button class="btn primary wide" ${S.busy ? 'disabled' : ''}>${t('signIn')}</button></form></main>`;
 }
@@ -224,6 +266,7 @@ async function approve(id) {
 
 /* ───────────── main shell ───────────── */
 function tabsFor() {
+  if (S.role === 'student') return [['home', 'users', 'navProfile'], ['settings', 'gear', 'navSettings']];
   return S.role === 'teacher'
     ? [['home', 'book', 'navMyClasses'], ['settings', 'gear', 'navSettings']]
     : [['home', 'home', 'navHome'], ['students', 'users', 'navStudents'], ['teachers', 'teacher', 'navTeachers'], ['groups', 'book', 'navGroups'], ['staff', 'shield', 'navStaff']];
@@ -234,9 +277,10 @@ function vMain() {
   let body;
   if (S.gid && gById(S.gid)) body = vDay();
   else if (S.role === 'teacher') body = S.tab === 'settings' ? vSettings() : vTeacherHome();
+  else if (S.role === 'student') body = S.tab === 'settings' ? vSettings() : vStudentHome();
   else body = { home: vDash, students: vStudents, teachers: vTeachers, groups: vGroups, staff: vStaff, settings: vSettings }[S.tab]();
-  const sub = S.role === 'teacher' ? (S.myTeacher ? S.myTeacher.name : '') : t(S.inst.type === 'school' ? 'typeSchool' : 'typeQuran');
-  return `<div class="shell"><header class="bar">${logo(34)}<div class="bt"><b>${esc(S.inst.name)}</b><span>${esc(sub)}</span></div>${S.isOwner ? `<button class="iconbtn" data-act="toAdmin" aria-label="${t('adminTitle')}" title="${t('adminTitle')}">${ic('shield')}</button>` : ''}${langBtn()}${S.role !== 'teacher' ? `<button class="iconbtn" data-act="tab" data-v="settings" aria-label="${t('navSettings')}" ${S.tab === 'settings' ? 'aria-current="page"' : ''}>${ic('gear')}</button>` : ''}</header>
+  const sub = S.role === 'student' ? (S.students[0] ? S.students[0].name : '') : S.role === 'teacher' ? (S.myTeacher ? S.myTeacher.name : '') : t(S.inst.type === 'school' ? 'typeSchool' : 'typeQuran');
+  return `<div class="shell"><header class="bar">${logo(34)}<div class="bt"><b>${esc(S.inst.name)}</b><span>${esc(sub)}</span></div>${S.isOwner ? `<button class="iconbtn" data-act="toAdmin" aria-label="${t('adminTitle')}" title="${t('adminTitle')}">${ic('shield')}</button>` : ''}${langBtn()}${isManager() ? `<button class="iconbtn" data-act="tab" data-v="settings" aria-label="${t('navSettings')}" ${S.tab === 'settings' ? 'aria-current="page"' : ''}>${ic('gear')}</button>` : ''}</header>
   <nav class="tabs" aria-label="${t('app')}">${tabs.map(([k, i, l]) => `<button data-act="tab" data-v="${k}" aria-current="${S.tab === k && !S.gid ? 'page' : 'false'}">${ic(i, 22)}<span>${t(l)}</span></button>`).join('')}</nav>
   <main class="page">${errBox()}${body}</main></div>`;
 }
@@ -281,20 +325,30 @@ function vStudents() {
   <div class="chips">${[['active', 'stActive'], ['inactive', 'stInactive'], ['left', 'stLeft'], ['all', 'all']].map(([v, k]) => `<button class="${S.fstatus === v ? 'on' : ''}" data-act="fstatus" data-v="${v}">${t(k)}</button>`).join('')}</div>
   ${lv.length ? `<div class="chips"><button class="${S.flevel ? '' : 'on'}" data-act="flevel" data-v="">${t('allLevels')}</button>${lv.map(x => `<button class="${S.flevel === x ? 'on' : ''}" data-act="flevel" data-v="${esc(x)}">${esc(x)} <small>${S.students.filter(s => s.level === x && (s.status || 'active') === 'active').length}</small></button>`).join('')}</div>` : ''}
   ${L.length ? `<div class="list">${L.map(s => { const gs = (s.groupIds || []).map(gById).filter(Boolean);
-    return `<button class="row" data-act="studentView" data-v="${s.id}"><div class="av">${esc(String(s.name).trim()[0] || '?')}</div><div class="grow"><b>${esc(s.name)}</b><span class="meta"><span dir="ltr">${esc(s.regNo || '')}</span>${s.level ? ' · ' + esc(s.level) : ''}${gs.length ? ' · ' + gs.map(g => esc(gTitle(g))).join('، ') : ''}</span></div>${(s.status || 'active') !== 'active' ? pill(t(s.status === 'left' ? 'stLeft' : 'stInactive'), 'none') : ''}</button>`; }).join('')}</div>` : empty(t('noStudents'))}`;
+    return `<button class="row" data-act="studentView" data-v="${s.id}">${avatar(s)}<div class="grow"><b>${esc(s.name)}</b><span class="meta"><span dir="ltr">${esc(s.regNo || '')}</span>${s.level ? ' · ' + esc(s.level) : ''}${gs.length ? ' · ' + gs.map(g => esc(gTitle(g))).join('، ') : ''}</span></div>${(s.status || 'active') !== 'active' ? pill(t(s.status === 'left' ? 'stLeft' : 'stInactive'), 'none') : ''}</button>`; }).join('')}</div>` : empty(t('noStudents'))}`;
 }
 function sheetStudentForm(id) {
   const s = id ? sById(id) : null, d = s || { regDate: todayIso(), joinDate: todayIso(), status: 'active' };
+  if (s && s.hasPhoto) loadPhoto(s.id);
+  const src = s && s.hasPhoto ? S.photos[s.id] : '';
   return `<form class="form" data-form="student" data-id="${id || ''}"><h2 class="h2">${s ? t('editStudent') : t('addStudent')}</h2>
+   <div class="photopick"><div class="av xl ph"><span>${ic('users', 30)}</span><img id="phPrev" ${s ? `data-photo="${s.id}"` : ''} alt="" ${src ? `src="${src}"` : 'hidden'}></div>
+    <div><b>${t('photo')}</b> <i class="opt">${t('optional')}</i><div class="acts"><label class="btn sm">${ic('plus', 16)} ${t(s && s.hasPhoto ? 'photoChange' : 'photoAdd')}<input type="file" id="phFile" accept="image/*" hidden></label>${s && s.hasPhoto ? `<button type="button" class="btn sm" data-act="delPhoto">${t('photoRemove')}</button>` : ''}</div></div>
+    <input type="hidden" name="photo" value=""></div>
    ${field(t('fullName'), inp('name', d.name, 'required maxlength="100"'))}
-   <div class="two">${field(t('regDate'), inp('regDate', d.regDate, 'type="date"'))}${field(t('joinDate'), inp('joinDate', d.joinDate, 'type="date"'))}</div>
+   <div class="two">${field(t('birthDate'), inp('birthDate', d.birthDate, 'type="date"'), t('optional'))}${field(t('joinDate'), inp('joinDate', d.joinDate, 'type="date"'))}</div>
+   ${field(t('regDate'), inp('regDate', d.regDate, 'type="date"'))}
    ${field(t('level'), levelPick(d.level), t('levelHint'))}
    ${field(t('phone'), inp('phone', d.phone, 'type="tel" dir="ltr" maxlength="30"'), t('optional'))}
    ${field(t('guardianName'), inp('guardianName', d.guardianName, 'maxlength="100"'), t('optional'))}
    ${field(t('guardianPhone'), inp('guardianPhone', d.guardianPhone, 'type="tel" dir="ltr" maxlength="30"'), t('optional'))}
    ${field(t('address'), inp('address', d.address, 'maxlength="200"'), t('optional'))}
    ${field(t('notes'), `<textarea name="notes" rows="2" maxlength="500">${esc(d.notes)}</textarea>`, t('optional'))}
-   ${s ? field(t('status'), `<select name="status">${[['active', 'stActive'], ['inactive', 'stInactive'], ['left', 'stLeft']].map(([v, k]) => `<option value="${v}" ${d.status === v ? 'selected' : ''}>${t(k)}</option>`).join('')}</select>`) : ''}
+   <h3 class="h3">${t('gradeHistory')}</h3><p class="note">${t('gradeHistoryHint')}</p>
+   <datalist id="lvlList">${levels().map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+   <div id="histRows">${(d.history || []).map(histRow).join('')}</div>
+   <button type="button" class="btn sm" data-act="addHist">${ic('plus', 16)} ${t('addYear')}</button>
+   ${s ? field(t('enrollStatus'), `<select name="status">${[['active', 'stActive'], ['inactive', 'stInactive'], ['left', 'stLeft']].map(([v, k]) => `<option value="${v}" ${d.status === v ? 'selected' : ''}>${t(k)}</option>`).join('')}</select>`) : ''}
    <div class="acts"><button class="btn primary">${ic('check', 18)} ${t('save')}</button><button type="button" class="btn" data-act="closeSheet">${t('cancel')}</button></div></form>`;
 }
 function sheetStudentView(id) {
@@ -302,17 +356,20 @@ function sheetStudentView(id) {
   const gs = (s.groupIds || []).map(gById).filter(Boolean);
   const marks = S.sessions.filter(x => x.marks && x.marks[id]).sort((a, b) => b.date.localeCompare(a.date));
   const c = { present: 0, late: 0, absent: 0, excused: 0 }; marks.forEach(x => { const m = x.marks[id]; if (c[m.status] != null) c[m.status]++; });
-  const kv = (k, v, ltr) => v ? `<div class="kv"><span>${t(k)}</span><b ${ltr ? 'dir="ltr"' : ''}>${esc(v)}</b></div>` : '';
-  return `<div class="profile"><div class="av xl">${esc(String(s.name).trim()[0] || '?')}</div><h2 class="h2">${esc(s.name)}</h2><div class="meta"><span dir="ltr">${esc(s.regNo || '')}</span> · ${t(s.status === 'left' ? 'stLeft' : s.status === 'inactive' ? 'stInactive' : 'stActive')}</div></div>
-   <div class="kvs">${kv('level', s.level)}${kv('regDate', s.regDate && fmt(s.regDate, { dateStyle: 'medium' }))}${kv('joinDate', s.joinDate && fmt(s.joinDate, { dateStyle: 'medium' }))}${kv('phone', s.phone, 1)}${kv('guardianName', s.guardianName)}${kv('guardianPhone', s.guardianPhone, 1)}${kv('address', s.address)}${kv('notes', s.notes)}</div>
-   <h3 class="h3">${t('groupsOfStudent')}</h3>${gs.length ? `<div class="tags">${gs.map(g => pill(gTitle(g) + ' · ' + ((tById(g.teacherId) || {}).name || ''), g.kind)).join('')}</div>` : `<p class="note">${t('notAssigned')}</p>`}
+  const acc = s.uid ? `<div class="kv"><span>${t('studentAccount')}</span><b>${s.loginActive === false ? pill(t('loginStopped'), 'absent') : pill(t('loginActive'), 'present')}</b></div>
+     <div class="acts sub"><button class="btn sm" data-act="studentLogin" data-v="${id}">${ic('key', 16)} ${t('resetPassword')}</button><button class="btn sm ${s.loginActive === false ? '' : 'danger'}" data-act="toggleStudentLogin" data-v="${id}">${s.loginActive === false ? t('activate') : t('stopLogin')}</button></div>`
+    : `<p class="note">${t('studentAccountHint')}</p><button class="btn sm primary" data-act="studentLogin" data-v="${id}">${ic('key', 16)} ${t('createLogin')}</button>`;
+  return `${profileHtml(s)}
+   <h3 class="h3">${t('studentAccount')}</h3>${acc}
    <h3 class="h3">${t('studentHistory')}</h3><div class="legend">${['present', 'late', 'absent', 'excused'].map(k => `<span><i class="dot ${k}"></i>${t(k)} <b>${c[k]}</b></span>`).join('')}</div>
    ${marks.length ? `<div class="hist">${marks.slice(0, 12).map(x => { const m = x.marks[id], g = gById(x.groupId); return `<div class="hrow"><span class="mk ${m.status}">${markSym(m.status)}</span><span class="grow">${fmt(x.date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${esc(g ? gTitle(g) : '')}${m.hifz && m.hifz.surah ? ` · ${SUR[m.hifz.surah - 1]} ${esc(m.hifz.from)}–${esc(m.hifz.to)}` : ''}${m.grade ? ' · ' + t(GR.find(x => x[0] === m.grade)?.[1] || '') : ''}${m.reason ? ' · ' + esc(m.reason) : ''}</span></div>`; }).join('')}</div>` : ''}
    <div class="acts"><button class="btn primary" data-act="studentForm" data-v="${id}">${t('edit')}</button><button class="btn" data-act="closeSheet">${t('close')}</button></div>`;
 }
 async function saveStudent(f, id) {
-  const v = Object.fromEntries(new FormData(f));
-  const data = { name: v.name.trim(), regDate: v.regDate || '', joinDate: v.joinDate || '', phone: v.phone.trim(), guardianName: v.guardianName.trim(), guardianPhone: v.guardianPhone.trim(), address: v.address.trim(), notes: v.notes.trim() };
+  const fd = new FormData(f), v = Object.fromEntries(fd);
+  const hy = fd.getAll('hYear'), hl = fd.getAll('hLevel'), hr = fd.getAll('hRes');
+  const history = hy.map((y, i) => ({ year: y.trim(), level: (hl[i] || '').trim(), result: hr[i] || '' })).filter(h => h.year || h.level);
+  const data = { name: v.name.trim(), birthDate: v.birthDate || '', history, regDate: v.regDate || '', joinDate: v.joinDate || '', phone: v.phone.trim(), guardianName: v.guardianName.trim(), guardianPhone: v.guardianPhone.trim(), address: v.address.trim(), notes: v.notes.trim() };
   if (!data.name) return;
   data.level = levelVal(v);
   const old = id ? sById(id) : null, ref = id ? doc(db, instPath('students/' + id)) : doc(collection(db, instPath('students'))), sid = ref.id;
@@ -325,6 +382,8 @@ async function saveStudent(f, id) {
     else if (data.level && gl === data.level && !ids.includes(sid)) { b.update(doc(db, instPath('groups/' + g.id)), { studentIds: [...ids, sid] }); gids.push(g.id); }
   });
   gids = uniq(gids); data.groupIds = gids; data.teacherIds = uniq(gids.map(gById).filter(Boolean).map(g => g.teacherId).filter(Boolean));
+  if (v.photo === 'DEL') { data.hasPhoto = false; b.delete(doc(db, instPath('photos/' + sid))); S.photos[sid] = ''; }
+  else if (v.photo) { data.hasPhoto = true; b.set(doc(db, instPath('photos/' + sid)), { data: v.photo }); S.photos[sid] = v.photo; }
   if (id) { if (v.status) data.status = v.status; b.update(ref, data); }
   else {
     const y = (data.regDate || todayIso()).slice(0, 4), n = S.students.filter(s => String(s.regNo || '').startsWith(y + '-')).map(s => +String(s.regNo).split('-')[1] || 0);
@@ -356,9 +415,9 @@ function sheetTeacherForm(id) {
    ${x ? `<div class="acts sub"><button type="button" class="btn" data-act="resetPass" data-v="${x.id}">${ic('key', 18)} ${t('resetPassword')}</button><button type="button" class="btn ${x.active === false ? '' : 'danger'}" data-act="toggleTeacher" data-v="${x.id}">${x.active === false ? t('activate') : t('deactivate')}</button></div>` : ''}</form>`;
 }
 function sheetCred(c) {
-  const msg = t('credMsg', { name: c.name, inst: S.inst.code, code: c.code, pass: c.pass });
-  return `<div class="form"><h2 class="h2">${t('credentials')}</h2><p class="note">${t('credHint')}</p>
-   <div class="cred"><div class="kv"><span>${t('fullName')}</span><b>${esc(c.name)}</b></div><div class="kv"><span>${t('instCode')}</span><b class="code" dir="ltr">${esc(S.inst.code)}</b></div><div class="kv"><span>${t('teacherCode')}</span><b class="code" dir="ltr">${esc(c.code)}</b></div><div class="kv"><span>${t('password')}</span><b class="code" dir="ltr">${esc(c.pass)}</b></div></div>
+  const msg = t(c.student ? 'studentCredMsg' : 'credMsg', { name: c.name, inst: S.inst.code, code: c.code, pass: c.pass });
+  return `<div class="form"><h2 class="h2">${t('credentials')}</h2><p class="note">${t(c.student ? 'studentCredHint' : 'credHint')}</p>
+   <div class="cred"><div class="kv"><span>${t('fullName')}</span><b>${esc(c.name)}</b></div><div class="kv"><span>${t('instCode')}</span><b class="code" dir="ltr">${esc(S.inst.code)}</b></div><div class="kv"><span>${t(c.student ? 'studentNo' : 'teacherCode')}</span><b class="code" dir="ltr">${esc(c.code)}</b></div><div class="kv"><span>${t('password')}</span><b class="code" dir="ltr">${esc(c.pass)}</b></div></div>
    <div class="acts"><a class="btn primary" target="_blank" rel="noopener" href="https://wa.me/${esc(String(c.phone || '').replace(/\D/g, ''))}?text=${encodeURIComponent(msg)}">${t('sendWhatsApp')}</a><button class="btn" data-act="copy" data-v="${esc(msg)}">${ic('copy', 18)} ${t('copy')}</button><button class="btn" data-act="closeSheet">${t('close')}</button></div></div>`;
 }
 const loginEmail = (code, inst) => `${inst}.${code}.${Date.now().toString(36)}@teachers.invalid`.toLowerCase();
@@ -385,6 +444,22 @@ async function resetTeacherPass(id) {
   b.set(doc(db, 'logins', S.inst.code + '_' + x.code), { instId: S.instId, email });
   await b.commit();
   S.sheet = { k: 'cred', c: { name: x.name, code: x.code, pass, phone: x.phone } };
+}
+async function studentLogin(id) {
+  const s = sById(id); if (!s || !s.regNo) return;
+  const pass = genPass(), email = loginEmail(s.regNo, S.inst.code), uid = await createAccount(email, pass), b = writeBatch(db), on = s.loginActive !== false;
+  if (s.uid) b.delete(doc(db, instPath('members/' + s.uid)));
+  b.set(doc(db, instPath('members/' + uid)), { role: 'student', studentId: id, active: on, name: s.name });
+  b.update(doc(db, instPath('students/' + id)), { uid, email, loginActive: on });
+  b.set(doc(db, 'logins', S.inst.code + '_' + s.regNo), { instId: S.instId, email });
+  await b.commit();
+  S.sheet = { k: 'cred', c: { name: s.name, code: s.regNo, pass, phone: s.guardianPhone || s.phone, student: true } };
+}
+async function toggleStudentLogin(id) {
+  const s = sById(id); if (!s || !s.uid) return; const on = s.loginActive === false, b = writeBatch(db);
+  b.update(doc(db, instPath('students/' + id)), { loginActive: on });
+  b.update(doc(db, instPath('members/' + s.uid)), { active: on });
+  await b.commit(); toast(t('saved'));
 }
 async function toggleTeacher(id) {
   const x = tById(id); if (!x) return; const on = x.active === false, b = writeBatch(db);
@@ -569,10 +644,17 @@ function vSettings() {
    ${field(t('weekStart'), `<select name="weekStart">${[6, 0, 1].map(d => `<option value="${d}" ${weekStart() === d ? 'selected' : ''}>${dayName(d)}</option>`).join('')}</select>`)}
    <div class="acts"><button class="btn primary">${ic('check', 18)} ${t('save')}</button></div></form>` : ''}
    <section class="card form"><h2 class="h2">${t('language')}</h2><div class="choices">${Object.entries(LANGS).map(([k, v]) => `<button class="choice ${getLang() === k ? 'on' : ''}" data-act="pickLang" data-v="${k}" lang="${k}"><b>${v.name}</b></button>`).join('')}</div></section>
-   <form class="card form" data-form="pass"><h2 class="h2">${t('account')}</h2>${S.role !== 'teacher' ? `<div class="kv"><span>${t('email')}</span><b dir="ltr">${esc(S.user.email)}</b></div>` : `<div class="kv"><span>${t('teacherCode')}</span><b class="code" dir="ltr">${esc(S.myTeacher ? S.myTeacher.code : '')}</b></div>`}
+   <form class="card form" data-form="pass"><h2 class="h2">${t('account')}</h2>${S.role === 'student' ? `<div class="kv"><span>${t('studentNo')}</span><b class="code" dir="ltr">${esc(S.students[0] ? S.students[0].regNo : '')}</b></div>` : S.role !== 'teacher' ? `<div class="kv"><span>${t('email')}</span><b dir="ltr">${esc(S.user.email)}</b></div>` : `<div class="kv"><span>${t('teacherCode')}</span><b class="code" dir="ltr">${esc(S.myTeacher ? S.myTeacher.code : '')}</b></div>`}
    ${field(t('newPassword'), inp('password', '', 'type="password" minlength="6" required autocomplete="new-password" dir="ltr"'))}
    <div class="acts"><button class="btn">${ic('key', 18)} ${t('changePassword')}</button></div></form>
    <button class="btn wide danger" data-act="signOut">${ic('out', 18)} ${t('signOut')}</button>`;
+}
+
+/* ───────────── student home ───────────── */
+function vStudentHome() {
+  const me = S.students[0];
+  if (!me) return `<div class="center pad">${t('loading')}</div>`;
+  return `<section class="card">${profileHtml(me, true)}</section>`;
 }
 
 /* ───────────── teacher home ───────────── */
@@ -619,7 +701,7 @@ function vHalaqaDay(g) {
   const banner = g.start || g.end ? `<div class="gtime">${ic('clock', 18)}<span>${t('groupTime')}</span><b><bdi>${g.start ? fmtTime(g.start) : '—'}</bdi>${g.end ? ` – <bdi>${fmtTime(g.end)}</bdi>` : ''}</b></div>` : '';
   return banner + tallyCard(g, ses) + `<div class="cards">${st.map(s => { const m = marks[s.id], open = S.open === s.id, kind = (g.kinds || {})[s.id] || 'hifz', slot = (g.slots || {})[s.id];
     let det = ''; if (m) { if (m.hifz && m.hifz.surah) det += `<span>${t('hifz')}: <b>${SUR[m.hifz.surah - 1]} ${esc(m.hifz.from)}–${esc(m.hifz.to)}</b></span>`; if (m.review) det += `<span>${t('review')}: <b>${esc(m.review)}</b></span>`; if (m.grade) det += `<span>${t('assessment')}: <b>${t(GR.find(x => x[0] === m.grade)?.[1] || '')}</b></span>`; if (m.reason) det += `<span>${t('reason')}: <b>${esc(m.reason)}</b></span>`; }
-    return `<article class="scard ${m ? m.status : ''}"><div class="shead">${anySlot ? `<div class="tchip ${slot ? '' : 'none'}">${slot ? fmtTime(slot) : '—'}</div>` : `<div class="av">${esc(String(s.name).trim()[0] || '?')}</div>`}<div class="grow"><b>${esc(s.name)}</b><span class="meta">${t(kind === 'mur' ? 'kindMur' : 'kindHifz')}</span></div>${m ? pill(t(m.status), m.status) : pill(t('notRecorded'), 'none')}</div>
+    return `<article class="scard ${m ? m.status : ''}"><div class="shead">${anySlot ? `<div class="tchip ${slot ? '' : 'none'}">${slot ? fmtTime(slot) : '—'}</div>` : avatar(s)}<div class="grow"><b>${esc(s.name)}</b><span class="meta">${t(kind === 'mur' ? 'kindMur' : 'kindHifz')}</span></div>${m ? pill(t(m.status), m.status) : pill(t('notRecorded'), 'none')}</div>
     ${det ? `<div class="det">${det}</div>` : ''}
     ${open ? slotForm(g, s, m, kind) : `<div class="qk"><button class="btn ok" data-act="quick" data-st="present" data-v="${s.id}">${ic('check', 16)} ${t('present')}</button><button class="btn no" data-act="quick" data-st="absent" data-v="${s.id}">${ic('x', 16)} ${t('absent')}</button><button class="btn sq" data-act="openSlot" data-v="${s.id}" aria-label="${t('details')}">${ic('dots', 18)}</button></div>`}</article>`; }).join('')}</div>` + weekGrid(g);
 }
@@ -690,6 +772,7 @@ function render() {
   else if (scr === 'dirLogin') html = vDirLogin();
   else if (scr === 'dirSignup') html = vDirSignup();
   else if (scr === 'tLogin') html = vTLogin();
+  else if (scr === 'sLogin') html = vTLogin(true);
   else if (scr === 'pending') html = vPending();
   else if (scr === 'admin') html = vAdmin();
   else html = vMain();
@@ -731,6 +814,11 @@ document.addEventListener('click', async e => {
       case 'groupForm': openSheet({ k: 'groupForm', id: v || null, kind: el.dataset.kind }); break;
       case 'resetPass': S.busy = true; el.disabled = true; await resetTeacherPass(v); S.busy = false; S.sheetKey = null; render(); break;
       case 'toggleTeacher': await toggleTeacher(v); render(); break;
+      case 'studentLogin': S.busy = true; el.disabled = true; await studentLogin(v); S.busy = false; S.sheetKey = null; render(); break;
+      case 'toggleStudentLogin': await toggleStudentLogin(v); render(); break;
+      case 'addHist': { const box = $('histRows'); box.insertAdjacentHTML('beforeend', histRow({ year: schoolYear(), result: 'current' })); break; }
+      case 'delHist': el.closest('.hrowf').remove(); break;
+      case 'delPhoto': { const f = el.closest('form'); f.photo.value = 'DEL'; const im = $('phPrev'); im.hidden = true; im.removeAttribute('src'); im.removeAttribute('data-photo'); el.remove(); break; }
       case 'openGroup': { const g = gById(v); S.sheet = null; S.gid = v; S.open = null; S.day = nearDay(g, todayIso(), -1); render(); scrollTo(0, 0); break; }
       case 'closeGroup': S.gid = null; S.open = null; render(); break;
       case 'dayToday': S.day = nearDay(gById(S.gid), todayIso(), -1); S.open = null; render(); scrollTo({ top: 0, behavior: 'smooth' }); break;
@@ -767,6 +855,10 @@ document.addEventListener('change', e => {
   if (e.target.id === 'sday' && e.target.value) { S.sday = e.target.value; render(); }
   if (e.target.dataset.tin != null) setStaffTime(e.target.dataset.tin, 'time', e.target.value).catch(fail);
   if (e.target.dataset.tout != null) setStaffTime(e.target.dataset.tout, 'out', e.target.value).catch(fail);
+  if (e.target.id === 'phFile' && e.target.files[0]) {
+    const f = e.target.form;
+    readPhoto(e.target.files[0]).then(url => { f.photo.value = url; const im = $('phPrev'); im.removeAttribute('data-photo'); im.src = url; im.hidden = false; }).catch(() => toast(t('photoErr')));
+  }
   if (e.target.dataset.lvl != null) {
     const f = e.target.form, nw = f.querySelector('[name=levelNew]'), val = e.target.value; nw.hidden = val !== '__new'; nw.required = val === '__new'; if (val === '__new') nw.focus();
     const list = f.querySelector('.picklist'), note = $('lvlNote');
