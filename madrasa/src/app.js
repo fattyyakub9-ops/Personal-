@@ -280,34 +280,72 @@ function vMain() {
   else if (S.role === 'teacher') body = S.tab === 'settings' ? vSettings() : vTeacherHome();
   else if (S.role === 'student') body = S.tab === 'settings' ? vSettings() : vStudentHome();
   else body = { home: vDash, students: vStudents, teachers: vTeachers, groups: vGroups, staff: vStaff, settings: vSettings }[S.tab]();
-  const sub = S.role === 'student' ? (S.students[0] ? S.students[0].name : '') : S.role === 'teacher' ? (S.myTeacher ? S.myTeacher.name : '') : t(S.inst.type === 'school' ? 'typeSchool' : 'typeQuran');
-  return `<div class="shell"><header class="bar">${logo(34)}<div class="bt"><b>${esc(S.inst.name)}</b><span>${esc(sub)}</span></div>${S.isOwner ? `<button class="iconbtn" data-act="toAdmin" aria-label="${t('adminTitle')}" title="${t('adminTitle')}">${ic('shield')}</button>` : ''}${langBtn()}${isManager() ? `<button class="iconbtn" data-act="tab" data-v="settings" aria-label="${t('navSettings')}" ${S.tab === 'settings' ? 'aria-current="page"' : ''}>${ic('gear')}</button>` : ''}</header>
-  <nav class="tabs" aria-label="${t('app')}">${tabs.map(([k, i, l]) => `<button data-act="tab" data-v="${k}" aria-current="${S.tab === k && !S.gid ? 'page' : 'false'}">${ic(i, 22)}<span>${t(l)}</span></button>`).join('')}</nav>
-  <main class="page">${errBox()}${body}</main></div>`;
+  const who = S.role === 'student' ? (S.students[0] ? S.students[0].name : '') : S.role === 'teacher' ? (S.myTeacher ? S.myTeacher.name : '') : (S.me && S.me.name) || '';
+  const sub = S.role === 'student' ? who : S.role === 'teacher' ? who : t(S.inst.type === 'school' ? 'typeSchool' : 'typeQuran');
+  const roleName = t(S.role === 'student' ? 'roleStudent' : S.role === 'teacher' ? 'roleTeacher' : 'roleDirector');
+  const cur = S.gid && gById(S.gid) ? gTitle(gById(S.gid)) : t((tabs.find(x => x[0] === S.tab) || ['', '', 'navSettings'])[2]);
+  const tabBtn = ([k, i, l]) => `<button data-act="tab" data-v="${k}" aria-current="${S.tab === k && !S.gid ? 'page' : 'false'}">${ic(i, 22)}<span>${t(l)}</span></button>`;
+  return `<div class="shell">
+  <aside class="side">
+   <div class="sbrand">${logo(40)}<div><b>${esc(S.inst.name)}</b><span>${esc(t(S.inst.type === 'school' ? 'typeSchool' : 'typeQuran'))}</span></div></div>
+   <nav class="tabs" aria-label="${t('app')}">${tabs.map(tabBtn).join('')}${isManager() ? `<button class="only-side" data-act="tab" data-v="settings" aria-current="${S.tab === 'settings' && !S.gid ? 'page' : 'false'}">${ic('gear', 22)}<span>${t('navSettings')}</span></button>` : ''}</nav>
+   <div class="sfoot"><div class="me"><div class="av">${esc(String(who || S.inst.name).trim()[0] || '?')}</div><div class="grow"><b>${esc(who || roleName)}</b><span>${esc(roleName)}</span></div></div>
+    <div class="sacts">${S.isOwner ? `<button class="iconbtn" data-act="toAdmin" title="${t('adminTitle')}" aria-label="${t('adminTitle')}">${ic('shield')}</button>` : ''}${langBtn()}<button class="iconbtn" data-act="signOut" title="${t('signOut')}" aria-label="${t('signOut')}">${ic('out')}</button></div></div>
+  </aside>
+  <div class="mainc">
+   <header class="bar">${logo(34)}<div class="bt"><b>${esc(S.inst.name)}</b><span>${esc(sub)}</span></div>
+    <div class="ptitle"><b>${esc(cur)}</b><span>${fmt(todayIso(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${hijri(todayIso())}</span></div>
+    <div class="bacts">${S.isOwner ? `<button class="iconbtn only-mob" data-act="toAdmin" aria-label="${t('adminTitle')}" title="${t('adminTitle')}">${ic('shield')}</button>` : ''}<span class="only-mob">${langBtn()}</span>${isManager() ? `<button class="iconbtn only-mob" data-act="tab" data-v="settings" aria-label="${t('navSettings')}" ${S.tab === 'settings' ? 'aria-current="page"' : ''}>${ic('gear')}</button>` : ''}</div></header>
+   <main class="page">${errBox()}${body}</main>
+  </div></div>`;
 }
+// Hijri date next to the Gregorian one (Umm al-Qura calendar)
+const hijri = s => { try { return new Intl.DateTimeFormat(getLang() === 'ar' ? 'ar-u-ca-islamic-umalqura-nu-latn' : getLang() + '-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(dt(s)); } catch (e) { return ''; } };
 
 /* ───────────── director: dashboard ───────────── */
+// attendance share for a set of marks
+const tally = ms => { const c = { present: 0, late: 0, absent: 0, excused: 0 }; ms.forEach(m => { if (m && c[m.status] != null) c[m.status]++; }); c.total = c.present + c.late + c.absent + c.excused; c.rate = c.total ? Math.round((c.present + c.late) / c.total * 100) : null; return c; };
+function donut(c, size = 132) {
+  const r = 52, C = 2 * Math.PI * r; let off = 0;
+  const seg = ['present', 'late', 'excused', 'absent'].map(k => { const v = c.total ? c[k] / c.total : 0, d = `<circle class="seg ${k}" r="${r}" cx="60" cy="60" stroke-dasharray="${v * C} ${C}" stroke-dashoffset="${-off * C}"/>`; off += v; return v ? d : ''; }).join('');
+  return `<svg class="donut" width="${size}" height="${size}" viewBox="0 0 120 120" aria-hidden="true"><circle class="seg track" r="${r}" cx="60" cy="60"/>${seg}<text x="60" y="58" text-anchor="middle" class="dv">${c.rate == null ? '—' : c.rate + '%'}</text><text x="60" y="76" text-anchor="middle" class="dl">${t('presRate')}</text></svg>`;
+}
+function trendChart() {
+  const td = todayIso(), dates = uniq(S.sessions.map(x => x.date).filter(d => d <= td)).sort().slice(-10);
+  if (!dates.length) return `<p class="note">${t('noDataYet')}</p>`;
+  const W = 560, H = 190, bw = Math.min(38, (W - 20) / dates.length - 12), gap = (W - dates.length * bw) / (dates.length + 1);
+  return `<svg class="trend" viewBox="0 0 ${W} ${H + 34}" role="img" aria-label="${t('trendTitle')}">${[0, 50, 100].map(v => `<line x1="0" x2="${W}" y1="${H - v / 100 * (H - 24)}" y2="${H - v / 100 * (H - 24)}" class="gl"/><text x="${getLang() === 'ar' ? W : 0}" y="${H - v / 100 * (H - 24) - 4}" class="gt" text-anchor="${getLang() === 'ar' ? 'end' : 'start'}">${v}%</text>`).join('')}
+   ${dates.map((d, k) => { const c = tally(S.sessions.filter(x => x.date === d).flatMap(x => Object.values(x.marks || {}))), v = c.rate || 0, h = v / 100 * (H - 24), x = getLang() === 'ar' ? W - gap - k * (bw + gap) - bw : gap + k * (bw + gap);
+     return `<g><rect x="${x}" y="${H - h}" width="${bw}" height="${Math.max(h, 2)}" rx="6" class="bar ${d === td ? 'today' : ''}"><title>${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}: ${c.rate == null ? '—' : v + '%'}</title></rect><text x="${x + bw / 2}" y="${H - h - 6}" text-anchor="middle" class="bv">${c.rate == null ? '' : v}</text><text x="${x + bw / 2}" y="${H + 16}" text-anchor="middle" class="bx">${dayName(dt(d).getDay(), 'short')}</text><text x="${x + bw / 2}" y="${H + 30}" text-anchor="middle" class="bx2">${dt(d).getDate()}</text></g>`; }).join('')}</svg>`;
+}
+const welcome = (title, sub, extra = '') => `<section class="welcome"><div class="wtext"><small>${fmt(todayIso(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${hijri(todayIso())}</small><h2>${title}</h2><p>${sub}</p></div>${extra}</section>`;
 function vDash() {
   const st = activeStudents(), td = todayIso(), dow = dt(td).getDay();
   const todays = S.groups.filter(g => (g.days || []).includes(dow)).sort((a, b) => String(a.start || '').localeCompare(String(b.start || '')));
-  const cnt = { present: 0, late: 0, absent: 0, excused: 0 };
-  S.sessions.filter(x => x.date === td).forEach(x => Object.values(x.marks || {}).forEach(m => { if (cnt[m.status] != null) cnt[m.status]++; }));
-  const tot = cnt.present + cnt.late + cnt.absent + cnt.excused;
-  const stat = (n, l, ico) => `<div class="stat">${ic(ico, 22)}<b>${n}</b><span>${l}</span></div>`;
+  const today = tally(S.sessions.filter(x => x.date === td).flatMap(x => Object.values(x.marks || {})));
+  const ym = td.slice(0, 7), month = tally(S.sessions.filter(x => x.date.slice(0, 7) === ym).flatMap(x => Object.values(x.marks || {})));
+  const tch = S.teachers.filter(x => x.active !== false);
+  const kpi = (n, l, sub, ico, cls) => `<div class="kpi ${cls}"><div class="kic">${ic(ico, 22)}</div><div><b>${n}</b><span>${l}</span>${sub ? `<small>${sub}</small>` : ''}</div></div>`;
   const fresh = !S.students.length || !S.teachers.length || !S.groups.length;
-  return `<section class="hero"><div><span>${t('instCodeIs')}</span><b class="code big" dir="ltr">${esc(S.inst.code)}</b><p>${t('instCodeHint')}</p></div><button class="btn light" data-act="copy" data-v="${esc(S.inst.code)}">${ic('copy', 18)} ${t('copy')}</button></section>
-  ${fresh ? `<section class="card"><h3 class="h3">${t('startHere')}</h3><ol class="steps">
+  const name = S.me && S.me.name ? S.me.name : '';
+  const lastOf = x => { const d = S.sessions.filter(z => z.teacherId === x.id && Object.keys(z.marks || {}).length).map(z => z.date).sort().pop(); return d; };
+  return welcome(esc(t('salamName', { name: name ? (getLang() === 'ar' ? '، ' : ', ') + '\u0001' : '' })).replace('\u0001', `<bdi>${esc(name)}</bdi>`), esc(t('dashLead', { inst: '\u0001' })).replace('\u0001', `<bdi>${esc(S.inst.name)}</bdi>`),
+    `<div class="codebox"><span>${t('instCodeIs')}</span><b class="code" dir="ltr">${esc(S.inst.code)}</b><button class="btn light sm" data-act="copy" data-v="${esc(S.inst.code)}">${ic('copy', 16)} ${t('copy')}</button><small>${t('instCodeHint')}</small></div>`)
+  + `${fresh ? `<section class="card"><h3 class="h3">${t('startHere')}</h3><ol class="steps">
     <li class="${S.students.length ? 'done' : ''}"><button data-act="tab" data-v="students">${t('step1')}</button></li>
     <li class="${S.teachers.length ? 'done' : ''}"><button data-act="tab" data-v="teachers">${t('step2')}</button></li>
     <li class="${S.groups.length ? 'done' : ''}"><button data-act="tab" data-v="groups">${t('step3')}</button></li></ol></section>` : ''}
-  <div class="stats">${stat(st.length, t('dashStudents'), 'users')}${stat(S.teachers.filter(x => x.active !== false).length, t('dashTeachers'), 'teacher')}${stat(S.groups.filter(g => g.kind === 'halaqa').length, t('dashHalaqas'), 'book')}${stat(S.groups.filter(g => g.kind === 'class').length, t('dashClasses'), 'cal')}</div>
-  <section class="card"><h3 class="h3">${t('dashToday')} <small>${fmt(td, { weekday: 'long', day: 'numeric', month: 'long' })}</small></h3>
-   <div class="bar4">${['present', 'late', 'absent', 'excused'].map(k => `<i class="${k}" style="flex:${cnt[k] || 0}"></i>`).join('')}${tot ? '' : '<i class="none" style="flex:1"></i>'}</div>
-   <div class="legend">${['present', 'late', 'absent', 'excused'].map(k => `<span><i class="dot ${k}"></i>${t(k)} <b>${cnt[k]}</b></span>`).join('')}</div></section>
-  <section class="card"><h3 class="h3">${t('todaySchedule')}</h3>
-   ${todays.length ? `<div class="list">${todays.map(g => { const s = sessionOf(g.id, td), n = s ? Object.keys(s.marks || {}).length : 0, tt = tById(g.teacherId);
-     return `<button class="row" data-act="openGroup" data-v="${g.id}"><div class="av ${g.kind}">${ic(g.kind === 'class' ? 'cal' : 'book', 18)}</div><div class="grow"><b>${esc(gTitle(g))}</b><span class="meta">${esc(tt ? tt.name : '—')}${g.start ? ' · ' + fmtTime(g.start) : ''}</span></div>${n ? pill(t('tallyOf', { a: n, b: (g.studentIds || []).length }), 'ok') : pill(t('notRecorded'), 'none')}</button>`; }).join('')}</div>` : `<p class="note">${t('noLessonsToday')}</p>`}
-  </section>`;
+  <div class="kpis">${kpi(st.length, t('dashStudents'), t('levelsCount', { n: levels().length }), 'users', 'k1')}${kpi(tch.length, t('dashTeachers'), t('staffCount', { n: S.staff.filter(x => x.active !== false).length }), 'teacher', 'k2')}${kpi(S.groups.filter(g => g.kind === 'halaqa').length, t('dashHalaqas'), t('todayCount', { n: todays.filter(g => g.kind === 'halaqa').length }), 'book', 'k3')}${kpi(S.groups.filter(g => g.kind === 'class').length, t('dashClasses'), t('todayCount', { n: todays.filter(g => g.kind === 'class').length }), 'cal', 'k4')}</div>
+  <div class="dgrid">
+   <section class="card span2"><div class="chead"><h3 class="h3">${t('trendTitle')}</h3><span class="pill ok">${t('thisMonth')}: ${month.rate == null ? '—' : month.rate + '%'}</span></div>${trendChart()}</section>
+   <section class="card"><h3 class="h3">${t('dashToday')} <small>${fmt(td, { weekday: 'long', day: 'numeric', month: 'long' })}</small></h3>
+    <div class="todayatt">${donut(today)}<div class="legend col">${['present', 'late', 'absent', 'excused'].map(k => `<span><i class="dot ${k}"></i>${t(k)} <b>${today[k]}</b></span>`).join('')}</div></div></section>
+   <section class="card span2"><h3 class="h3">${t('todaySchedule')} <small>${todays.length}</small></h3>
+    ${todays.length ? `<div class="sched">${todays.map(g => { const s = sessionOf(g.id, td), n = s ? Object.keys(s.marks || {}).length : 0, tt = tById(g.teacherId), all = (g.studentIds || []).length;
+      return `<button class="srow" data-act="openGroup" data-v="${g.id}"><span class="stime"><b>${g.start ? fmtTime(g.start) : '—'}</b><small>${g.end ? fmtTime(g.end) : ''}</small></span><div class="av ${g.kind}">${ic(g.kind === 'class' ? 'cal' : 'book', 18)}</div><div class="grow"><b>${esc(gTitle(g))}</b><span class="meta">${esc(tt ? tt.name : '—')} · ${t('studentsCount', { n: all })}</span></div><div class="prog"><i style="width:${all ? n / all * 100 : 0}%"></i></div>${n ? pill(t('tallyOf', { a: n, b: all }), 'ok') : pill(t('notRecorded'), 'none')}</button>`; }).join('')}</div>` : `<div class="emptyday">${ic('cal', 28)}<p>${t('noLessonsToday')}</p></div>`}</section>
+   <section class="card"><h3 class="h3">${t('tActivity')}</h3>${tch.length ? `<div class="tact">${tch.map(x => { const d = lastOf(x), gs = S.groups.filter(g => g.teacherId === x.id).length;
+      return `<div class="trow"><div class="av">${esc(String(x.name).trim()[0] || '?')}</div><div class="grow"><b>${esc(x.name)}</b><span class="meta">${t('groupsN', { n: gs })} · ${d ? t('lastRec') + ' ' + fmt(d, { weekday: 'short', day: 'numeric', month: 'short' }) : t('noRecYet')}</span></div>${d === td ? `<i class="dot present" title="${t('today')}"></i>` : ''}</div>`; }).join('')}</div>` : `<p class="note">${t('noTeachers')}</p>`}</section>
+  </div>`;
 }
 const gTitle = g => g.kind === 'class' ? [g.subject, g.name].filter(Boolean).join(' · ') : g.name;
 
@@ -325,7 +363,9 @@ function vStudents() {
   <div class="searchbox">${ic('search', 18)}<input id="q" value="${esc(S.q)}" placeholder="${t('searchStudents')}" aria-label="${t('search')}"></div>
   <div class="chips">${[['active', 'stActive'], ['inactive', 'stInactive'], ['left', 'stLeft'], ['all', 'all']].map(([v, k]) => `<button class="${S.fstatus === v ? 'on' : ''}" data-act="fstatus" data-v="${v}">${t(k)}</button>`).join('')}</div>
   ${lv.length ? `<div class="chips"><button class="${S.flevel ? '' : 'on'}" data-act="flevel" data-v="">${t('allLevels')}</button>${lv.map(x => `<button class="${S.flevel === x ? 'on' : ''}" data-act="flevel" data-v="${esc(x)}">${esc(x)} <small>${S.students.filter(s => s.level === x && (s.status || 'active') === 'active').length}</small></button>`).join('')}</div>` : ''}
-  ${L.length ? `<div class="list">${L.map(s => { const gs = (s.groupIds || []).map(gById).filter(Boolean);
+  ${L.length ? `<div class="tblwrap"><table class="dtable"><thead><tr><th>${t('fullName')}</th><th>${t('studentNo')}</th><th>${t('level')}</th><th>${t('navGroups')}</th><th>${t('joinDate')}</th><th>${t('enrollStatus')}</th></tr></thead><tbody>${L.map(s => { const gs = (s.groupIds || []).map(gById).filter(Boolean), stt = s.status || 'active';
+    return `<tr data-act="studentView" data-v="${s.id}" tabindex="0"><td><div class="who">${avatar(s)}<b>${esc(s.name)}</b></div></td><td><span dir="ltr" class="mono">${esc(s.regNo || '')}</span></td><td>${s.level ? esc(s.level) : '<span class="mute">—</span>'}</td><td>${gs.length ? gs.map(g => pill(esc(gTitle(g)), g.kind)).join(' ') : '<span class="mute">—</span>'}</td><td>${s.joinDate ? fmt(s.joinDate, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</td><td>${pill(t(stt === 'active' ? 'stActive' : stt === 'left' ? 'stLeft' : 'stInactive'), stt === 'active' ? 'ok' : 'none')}</td></tr>`; }).join('')}</tbody></table></div>
+  <div class="list mobonly">${L.map(s => { const gs = (s.groupIds || []).map(gById).filter(Boolean);
     return `<button class="row" data-act="studentView" data-v="${s.id}">${avatar(s)}<div class="grow"><b>${esc(s.name)}</b><span class="meta"><span dir="ltr">${esc(s.regNo || '')}</span>${s.level ? ' · ' + esc(s.level) : ''}${gs.length ? ' · ' + gs.map(g => esc(gTitle(g))).join('، ') : ''}</span></div>${(s.status || 'active') !== 'active' ? pill(t(s.status === 'left' ? 'stLeft' : 'stInactive'), 'none') : ''}</button>`; }).join('')}</div>` : empty(t('noStudents'))}`;
 }
 function sheetStudentForm(id) {
@@ -660,12 +700,20 @@ function vStudentHome() {
 
 /* ───────────── teacher home ───────────── */
 function vTeacherHome() {
-  const name = S.myTeacher ? S.myTeacher.name : '', dow = dt(todayIso()).getDay();
-  const L = S.groups.slice().sort((a, b) => ((b.days || []).includes(dow) - (a.days || []).includes(dow)) || String(a.start || '').localeCompare(String(b.start || '')));
-  return `<section class="hero"><div><span>${fmt(todayIso(), { weekday: 'long', day: 'numeric', month: 'long' })}</span><b class="big">${esc(t('welcomeTeacher', { name }))}</b></div></section>
-  <h2 class="h2">${t('myClasses')}</h2>
-  ${L.length ? `<div class="list">${L.map(g => { const s = sessionOf(g.id, todayIso()), n = s ? Object.keys(s.marks || {}).length : 0, td = (g.days || []).includes(dow);
-    return `<button class="row big" data-act="openGroup" data-v="${g.id}"><div class="av ${g.kind}">${ic(g.kind === 'class' ? 'cal' : 'book', 20)}</div><div class="grow"><b>${esc(gTitle(g))}</b><span class="meta">${t(g.kind === 'class' ? 'kindClass' : 'kindHalaqa')} · ${t('studentsCount', { n: (g.studentIds || []).length })}${g.start ? ' · ' + fmtTime(g.start) : ''}</span><span class="meta">${(g.days || []).map(d => dayName(d, 'short')).join(' · ')}</span></div>${td ? (n ? pill(t('tallyOf', { a: n, b: (g.studentIds || []).length }), 'ok') : pill(t('today'), 'gold')) : ''}</button>`; }).join('')}</div>` : empty(t('noMyGroups'))}`;
+  const name = S.myTeacher ? S.myTeacher.name : '', td = todayIso(), dow = dt(td).getDay();
+  const L = S.groups.slice().sort((a, b) => String(a.start || '').localeCompare(String(b.start || '')));
+  const today = L.filter(g => (g.days || []).includes(dow)), rest = L.filter(g => !(g.days || []).includes(dow));
+  const studs = uniq(L.flatMap(g => g.studentIds || [])).length;
+  const done = today.reduce((n, g) => { const s = sessionOf(g.id, td); return n + (s ? Object.keys(s.marks || {}).length : 0); }, 0);
+  const due = today.reduce((n, g) => n + (g.studentIds || []).length, 0);
+  const card = (g, isToday) => { const s = sessionOf(g.id, td), n = s ? Object.keys(s.marks || {}).length : 0, all = (g.studentIds || []).length;
+    return `<button class="gcard ${g.kind} ${isToday ? 'today' : ''}" data-act="openGroup" data-v="${g.id}"><div class="gtop"><div class="av ${g.kind}">${ic(g.kind === 'class' ? 'cal' : 'book', 20)}</div><div class="grow"><b>${esc(gTitle(g))}</b><span class="meta">${t(g.kind === 'class' ? 'kindClass' : 'kindHalaqa')} · ${t('studentsCount', { n: all })}</span></div>${isToday ? (n ? pill(t('tallyOf', { a: n, b: all }), 'ok') : pill(t('today'), 'gold')) : ''}</div>
+    <div class="gmeta"><span>${ic('clock', 15)} ${g.start ? fmtTime(g.start) + (g.end ? ' – ' + fmtTime(g.end) : '') : '—'}</span><span>${ic('cal', 15)} ${(g.days || []).map(d => dayName(d, 'short')).join(' · ') || '—'}</span></div>
+    ${isToday ? `<div class="prog full"><i style="width:${all ? n / all * 100 : 0}%"></i></div>` : ''}</button>`; };
+  return welcome(esc(t('welcomeT', { name: '\u0001' })).replace('\u0001', `<bdi>${esc(name)}</bdi>`), esc(t('teacherLead')))
+  + `<div class="kpis three">${[[today.length, 'todayGroups', 'book', 'k1'], [studs, 'myStudentsN', 'users', 'k2'], [due ? `${done}<small>/${due}</small>` : '—', 'recordedToday', 'check', 'k3']].map(([n, l, i, c]) => `<div class="kpi ${c}"><div class="kic">${ic(i, 22)}</div><div><b>${n}</b><span>${t(l)}</span></div></div>`).join('')}</div>
+  ${!L.length ? empty(t('noMyGroups')) : `${today.length ? `<h2 class="h2 sh">${t('todayGroups')} <small>${fmt(td, { weekday: 'long', day: 'numeric', month: 'long' })}</small></h2><div class="ggrid">${today.map(g => card(g, true)).join('')}</div>` : `<div class="card emptyday">${ic('cal', 28)}<p>${t('noLessonsToday')}</p></div>`}
+  ${rest.length ? `<h2 class="h2 sh">${t('myClasses')}</h2><div class="ggrid">${rest.map(g => card(g, false)).join('')}</div>` : ''}`}`;
 }
 
 /* ───────────── teaching day (shared by teacher and director) ───────────── */
@@ -914,5 +962,5 @@ document.addEventListener('submit', async e => {
   } catch (x) { console.error(x); S.err = errMsg(x); }
   S.busy = false; if (btn) btn.disabled = false; render();
 });
-addEventListener('keydown', e => { if (e.key === 'Escape' && S.sheet) { S.sheet = null; render(); } });
+addEventListener('keydown', e => { if (e.key === 'Escape' && S.sheet) { S.sheet = null; render(); } else if (e.key === 'Enter' && e.target.matches && e.target.matches('tr[data-act]')) e.target.click(); });
 render();

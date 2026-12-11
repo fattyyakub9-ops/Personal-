@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 import fs from 'fs';
 const v = Date.now().toString(36);
 await build({ entryPoints: ['src/app.js'], bundle: true, minify: true, format: 'esm', target: 'es2020', outfile: 'public/app.js', legalComments: 'none' });
-fs.writeFileSync('public/app.css', fs.readFileSync('src/style.css', 'utf8') + fs.readFileSync('src/landing.css', 'utf8'));
+fs.writeFileSync('public/app.css', fs.readFileSync('src/style.css', 'utf8') + fs.readFileSync('src/shell.css', 'utf8') + fs.readFileSync('src/landing.css', 'utf8'));
 fs.writeFileSync('public/index.html', fs.readFileSync('src/index.html', 'utf8').replaceAll('__V__', v));
 fs.writeFileSync('public/manifest.webmanifest', JSON.stringify({
   name: 'إدارة المراكز والمدارس · Centres & Schools Manager', short_name: 'المراكز والمدارس', start_url: './', display: 'standalone',

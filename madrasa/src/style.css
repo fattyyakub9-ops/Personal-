@@ -112,14 +112,6 @@ input.code{text-transform:uppercase;letter-spacing:.15em;font-size:18px}
 .tabs button{flex:1;display:grid;justify-items:center;gap:2px;background:none;border:0;border-radius:12px;padding:6px 2px;color:var(--mute);font-size:11.5px;font-weight:600}
 .tabs button[aria-current=page]{color:var(--em)}
 .tabs button[aria-current=page] .ic{background:var(--em3);border-radius:999px;padding:2px 14px;box-sizing:content-box}
-@media (min-width:900px){
-  .shell{padding-bottom:0;padding-inline-start:220px}
-  .tabs{inset-inline-start:0;inset-inline-end:auto;top:0;bottom:0;width:220px;flex-direction:column;justify-content:flex-start;padding:76px 10px 10px;border-top:0;border-inline-end:1px solid var(--line);gap:4px}
-  .tabs button{flex:none;display:flex;gap:10px;justify-items:start;font-size:15px;padding:10px 12px}
-  .tabs button[aria-current=page]{background:var(--em3)}
-  .tabs button[aria-current=page] .ic{padding:0;background:none}
-  .bar{z-index:40}
-}
 .sec{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 12px;flex-wrap:wrap}
 
 /* dashboard */
@@ -243,7 +235,8 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
 @media print{
   @page{margin:12mm}
   body{background:#fff;color:#000}
-  .bar,.tabs,.noprint,#toast,.sheet,.scrim{display:none!important}
+  .bar,.tabs,.side,.noprint,#toast,.sheet,.scrim,.welcome .codebox{display:none!important}
+  .mainc{margin:0!important}
   .shell{padding:0}.page{max-width:none;padding:0}
   .card{box-shadow:none;border:1px solid #ccc;break-inside:avoid}
   .printhead{display:flex;align-items:center;gap:12px;border-bottom:3px solid #0b5d45;padding-bottom:10px;margin-bottom:14px}
