@@ -3,7 +3,7 @@ import { auth, db, createAccount } from './fb.js';
 import { vLanding, initLanding, stopLanding, landingAct } from './landing.js';
 import { SUR, AY } from './quran.js';
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail, updatePassword } from 'firebase/auth';
-import { doc, getDoc, setDoc, updateDoc, collection, query, where, onSnapshot, writeBatch } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, collection, query, where, onSnapshot, writeBatch, deleteField } from 'firebase/firestore';
 
 /* ───────────── helpers ───────────── */
 const $ = id => document.getElementById(id);
@@ -106,6 +106,8 @@ async function enterInst(user, instId) {
   if (!m.exists()) throw { code: 'invalid-credential' };
   const me = m.data();
   if (!me.active) { S.err = t('errInactive'); await signOut(auth); return; }
+  const instDoc = await getDoc(doc(db, 'institutions', instId));
+  if (instDoc.exists() && instDoc.data().status === 'suspended') { S.err = t('errSuspended'); if (S.isOwner) { S.role = 'owner'; S.screen = 'admin'; listenAdmin(); return; } await signOut(auth); return; }
   S.me = me; S.instId = instId;
   try { localStorage.setItem('instId', instId); } catch (e) {}
   S.role = me.role === 'teacher' ? 'teacher' : me.role === 'student' ? 'student' : me.role === 'admin' ? 'admin_staff' : 'director';
@@ -116,7 +118,7 @@ async function enterInst(user, instId) {
 
 function listenInst() {
   const sub = (q, k, after) => S.subs.push(onSnapshot(q, sn => { S[k] = sn.docs.map(d => ({ id: d.id, ...d.data() })); after && after(); render(); }, e => { console.error(k, e); S.err = errMsg(e); render(); }));
-  S.subs.push(onSnapshot(doc(db, 'institutions', S.instId), d => { S.inst = d.exists() ? { id: d.id, ...d.data() } : null; render(); }, e => console.error(e)));
+  S.subs.push(onSnapshot(doc(db, 'institutions', S.instId), d => { S.inst = d.exists() ? { id: d.id, ...d.data() } : null; if (S.inst && S.inst.status === 'suspended') { stop(); S.inst = null; S.err = t('errSuspended'); if (S.isOwner) { S.role = 'owner'; S.screen = 'admin'; listenAdmin(); render(); } else signOut(auth); return; } render(); }, e => console.error(e)));
   if (S.role === 'student') {
     S.subs.push(onSnapshot(doc(db, instPath('students/' + S.studentId)), d => { S.students = d.exists() ? [{ id: d.id, ...d.data() }] : []; render(); }, e => { console.error(e); S.err = errMsg(e); render(); }));
     sub(query(collection(db, instPath('groups')), where('studentIds', 'array-contains', S.studentId)), 'groups');
@@ -241,15 +243,62 @@ function vPending() {
 
 /* ───────────── platform owner ───────────── */
 function vAdmin() {
-  const pend = S.apps.filter(a => a.status === 'pending');
-  return `<div class="shell"><header class="bar">${logo(34)}<div class="bt"><b>${t('adminTitle')}</b><span>${t('app')}</span></div>${S.ownerInst ? `<button class="btn sm ghostlight" data-act="enterInst">${ic('home', 16)} ${t('myInst')}</button>` : ''}${langBtn()}<button class="iconbtn" data-act="signOut" aria-label="${t('signOut')}">${ic('out')}</button></header>
-  <main class="page">${errBox()}<h2 class="h2">${t('applications')} <small>${pend.length}</small></h2>
-  ${pend.length ? pend.map(a => `<article class="card app"><b class="big">${esc(a.instName)}</b><div class="meta">${t(a.type === 'school' ? 'typeSchool' : 'typeQuran')} · ${esc(a.city || '')} ${esc(a.country || '')}</div>
-   <div class="meta">${esc(a.name)} · <span dir="ltr">${esc(a.phone || '')}</span> · <span dir="ltr">${esc(a.email || '')}</span></div>
-   <div class="acts"><button class="btn primary" data-act="approve" data-v="${a.id}">${ic('check')} ${t('approve')}</button><button class="btn" data-act="rejectApp" data-v="${a.id}">${ic('x')} ${t('reject')}</button></div></article>`).join('') : `<p class="note">${t('noApplications')}</p>`}
-  <h2 class="h2">${t('institutions')} <small>${S.insts.length}</small></h2>
-  <div class="list">${S.insts.map(i => `<div class="row"><div class="av">${esc((i.name || '?').trim()[0])}</div><div class="grow"><b>${esc(i.name)}</b><span class="meta">${t(i.type === 'school' ? 'typeSchool' : 'typeQuran')} · ${esc(i.city || '')}</span></div><code class="code">${esc(i.code)}</code></div>`).join('')}</div>
-  </main></div>`;
+  const pend = S.apps.filter(a => a.status === 'pending'), tab = S.atab || 'ov';
+  const act = S.insts.filter(i => i.status !== 'suspended'), sus = S.insts.filter(i => i.status === 'suspended');
+  const appOf = i => S.apps.find(a => a.id === i.directorUid) || {};
+  const typeOf = x => t(x.type === 'school' ? 'typeSchool' : 'typeQuran');
+  const ago = iso => iso ? fmt(iso.slice(0, 10), { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+  const tabs = [['ov', 'home', 'ownOverview'], ['apps', 'plus', 'applications', pend.length], ['insts', 'book', 'institutions']];
+  const tabBtn = ([k, i, l, n]) => `<button data-act="atab" data-v="${k}" aria-current="${tab === k ? 'page' : 'false'}">${ic(i, 22)}<span>${t(l)}</span>${n ? `<em class="nb">${n}</em>` : ''}</button>`;
+  const appCard = a => `<article class="card reqcard"><div class="rtop"><div class="av">${esc((a.instName || '?').trim()[0])}</div><div class="grow"><b>${esc(a.instName)}</b><span class="meta">${typeOf(a)} · ${esc([a.city, a.country].filter(Boolean).join('، '))}</span></div>${pill(t('stPending'), 'gold')}</div>
+   <dl class="kv"><dt>${t('director')}</dt><dd>${esc(a.name || '—')}</dd><dt>${t('phone')}</dt><dd dir="ltr">${esc(a.phone || '—')}</dd><dt>${t('email')}</dt><dd dir="ltr">${esc(a.email || '—')}</dd><dt>${t('reqDate')}</dt><dd>${ago(a.createdAt)}</dd></dl>
+   <div class="acts"><button class="btn primary" data-act="approve" data-v="${a.id}">${ic('check')} ${t('approve')}</button><button class="btn" data-act="rejectApp" data-v="${a.id}">${ic('x')} ${t('reject')}</button></div></article>`;
+  const stPill = i => i.status === 'suspended' ? pill(t('stSuspended'), 'absent') : pill(t('stActive'), 'ok');
+  let body;
+  if (tab === 'ov') {
+    const kpi = (n, l, ico, cls) => `<div class="kpi ${cls}"><div class="kic">${ic(ico, 22)}</div><div><b>${n}</b><span>${t(l)}</span></div></div>`;
+    const recent = S.insts.slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))).slice(0, 5);
+    body = welcome(esc(t('ownWelcome')), esc(t('ownLead')))
+      + `<div class="kpis">${kpi(S.insts.length, 'institutions', 'book', 'k1')}${kpi(act.length, 'instActive', 'check', 'k3')}${kpi(sus.length, 'instSuspended', 'x', 'k5')}${kpi(pend.length, 'applications', 'plus', 'k2')}</div>
+      <div class="dgrid"><section class="card span2"><div class="chead"><h3 class="h3">${t('applications')} <small>${pend.length}</small></h3>${pend.length > 2 ? `<button class="btn sm" data-act="atab" data-v="apps">${t('seeAll')}</button>` : ''}</div>${pend.length ? `<div class="reqs">${pend.slice(0, 2).map(appCard).join('')}</div>` : `<div class="emptyday">${ic('check', 28)}<p>${t('noApplications')}</p></div>`}</section>
+      <section class="card"><div class="chead"><h3 class="h3">${t('recentInsts')}</h3><button class="btn sm" data-act="atab" data-v="insts">${t('seeAll')}</button></div>${recent.length ? `<div class="tact">${recent.map(i => `<button class="trow plain" data-act="instView" data-v="${i.id}"><div class="av">${esc((i.name || '?').trim()[0])}</div><div class="grow"><b>${esc(i.name)}</b><span class="meta">${typeOf(i)} · ${ago(i.createdAt)}</span></div>${stPill(i)}</button>`).join('')}</div>` : `<p class="note">${t('noInsts')}</p>`}</section></div>`;
+  } else if (tab === 'apps') {
+    const done = S.apps.filter(a => a.status === 'rejected');
+    body = `<div class="sec"><h2 class="h2">${t('applications')} <small>${pend.length}</small></h2></div>${pend.length ? `<div class="reqs">${pend.map(appCard).join('')}</div>` : `<div class="card emptyday">${ic('check', 28)}<p>${t('noApplications')}</p></div>`}
+     ${done.length ? `<h3 class="h3 sh">${t('rejectedApps')} <small>${done.length}</small></h3><div class="list">${done.map(a => `<div class="row"><div class="av">${esc((a.instName || '?').trim()[0])}</div><div class="grow"><b>${esc(a.instName)}</b><span class="meta">${esc(a.name || '')} · <span dir="ltr">${esc(a.phone || '')}</span></span></div><button class="btn sm" data-act="reopenApp" data-v="${a.id}">${t('reconsider')}</button></div>`).join('')}</div>` : ''}`;
+  } else {
+    const q = (S.aq || '').trim().toLowerCase(), fl = S.afilter || 'all';
+    const L = S.insts.filter(i => fl === 'all' || (fl === 'suspended') === (i.status === 'suspended'))
+      .filter(i => !q || [i.name, i.code, i.city, appOf(i).name].some(x => String(x || '').toLowerCase().includes(q)))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name), locale()));
+    body = `<div class="sec"><h2 class="h2">${t('institutions')} <small>${S.insts.length}</small></h2></div>
+     <div class="searchbox">${ic('search', 18)}<input id="q" data-aq="1" value="${esc(S.aq || '')}" placeholder="${t('searchInsts')}" aria-label="${t('search')}"></div>
+     <div class="chips">${[['all', 'all', S.insts.length], ['active', 'instActive', act.length], ['suspended', 'instSuspended', sus.length]].map(([v, k, n]) => `<button class="${fl === v ? 'on' : ''}" data-act="afilter" data-v="${v}">${t(k)} <small>${n}</small></button>`).join('')}</div>
+     ${L.length ? `<div class="tblwrap"><table class="dtable"><thead><tr><th>${t('institution')}</th><th>${t('instCode')}</th><th>${t('director')}</th><th>${t('phone')}</th><th>${t('since')}</th><th>${t('status')}</th></tr></thead><tbody>${L.map(i => { const a = appOf(i);
+       return `<tr data-act="instView" data-v="${i.id}" tabindex="0"><td><div class="who"><div class="av">${esc((i.name || '?').trim()[0])}</div><div><b>${esc(i.name)}</b><span class="meta">${typeOf(i)}${i.city ? ' · ' + esc(i.city) : ''}</span></div></div></td><td><span class="mono" dir="ltr">${esc(i.code)}</span></td><td>${esc(a.name || '—')}</td><td dir="ltr" class="mute">${esc(a.phone || '—')}</td><td>${ago(i.createdAt)}</td><td>${stPill(i)}</td></tr>`; }).join('')}</tbody></table></div>
+     <div class="list mobonly">${L.map(i => `<button class="row" data-act="instView" data-v="${i.id}"><div class="av">${esc((i.name || '?').trim()[0])}</div><div class="grow"><b>${esc(i.name)}</b><span class="meta">${typeOf(i)} · <span dir="ltr">${esc(i.code)}</span></span></div>${stPill(i)}</button>`).join('')}</div>` : empty(t('noInsts'))}`;
+  }
+  const cur = t((tabs.find(x => x[0] === tab) || tabs[0])[2]);
+  return `<div class="shell owner">
+  <aside class="side"><div class="sbrand">${logo(40)}<div><b>${t('app')}</b><span>${t('adminTitle')}</span></div></div>
+   <nav class="tabs" aria-label="${t('adminTitle')}">${tabs.map(tabBtn).join('')}${S.ownerInst ? `<button class="only-side" data-act="enterInst">${ic('home', 22)}<span>${t('myInst')}</span></button>` : ''}</nav>
+   <div class="sfoot"><div class="me"><div class="av">${ic('shield', 18)}</div><div class="grow"><b>${t('ownerRole')}</b><span>${esc(auth.currentUser ? auth.currentUser.email || '' : '')}</span></div></div><div class="sacts">${langBtn()}<button class="iconbtn" data-act="signOut" title="${t('signOut')}" aria-label="${t('signOut')}">${ic('out')}</button></div></div></aside>
+  <div class="mainc"><header class="bar">${logo(34)}<div class="bt"><b>${t('adminTitle')}</b><span>${t('app')}</span></div>
+   <div class="ptitle"><b>${cur}</b><span>${fmt(todayIso(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${hijri(todayIso())}</span></div>
+   <div class="bacts">${S.ownerInst ? `<button class="iconbtn only-mob" data-act="enterInst" aria-label="${t('myInst')}" title="${t('myInst')}">${ic('home')}</button>` : ''}<span class="only-mob">${langBtn()}</span><button class="iconbtn only-mob" data-act="signOut" aria-label="${t('signOut')}">${ic('out')}</button></div></header>
+   <main class="page">${errBox()}${body}</main></div></div>`;
+}
+function sheetInstView(id) {
+  const i = S.insts.find(x => x.id === id); if (!i) return '';
+  const a = S.apps.find(x => x.id === i.directorUid) || {}, susp = i.status === 'suspended';
+  const ph = String(a.phone || '').replace(/\D/g, '');
+  return `<div class="form"><div class="rtop"><div class="av xl">${esc((i.name || '?').trim()[0])}</div><div class="grow"><h2 class="h2">${esc(i.name)}</h2><span class="meta">${t(i.type === 'school' ? 'typeSchool' : 'typeQuran')}${i.city ? ' · ' + esc(i.city) : ''}${i.country ? '، ' + esc(i.country) : ''}</span></div>${susp ? pill(t('stSuspended'), 'absent') : pill(t('stActive'), 'ok')}</div>
+   <dl class="kv"><dt>${t('instCode')}</dt><dd><b class="code" dir="ltr">${esc(i.code)}</b></dd><dt>${t('director')}</dt><dd>${esc(a.name || '—')}</dd><dt>${t('phone')}</dt><dd dir="ltr">${esc(a.phone || '—')}</dd><dt>${t('email')}</dt><dd dir="ltr">${esc(a.email || '—')}</dd><dt>${t('since')}</dt><dd>${i.createdAt ? fmt(i.createdAt.slice(0, 10), { day: 'numeric', month: 'long', year: 'numeric' }) : '—'}</dd>
+   ${susp ? `<dt>${t('suspendedOn')}</dt><dd>${i.suspendedAt ? fmt(i.suspendedAt.slice(0, 10), { day: 'numeric', month: 'long', year: 'numeric' }) : '—'}</dd><dt>${t('suspendReason')}</dt><dd>${esc(i.suspendReason || '—')}</dd>` : ''}</dl>
+   ${ph ? `<div class="acts"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/${ph}">${t('whatsapp')}</a><button class="btn" data-act="copy" data-v="${esc(i.code)}">${ic('copy', 18)} ${t('copy')}</button></div>` : ''}
+   ${susp ? `<div class="warnbox ok"><p>${t('reactivateHint')}</p><button class="btn primary" data-act="reactivateInst" data-v="${i.id}">${ic('check')} ${t('reactivate')}</button></div>`
+   : `<form class="warnbox" data-form="suspendInst" data-id="${i.id}"><b>${t('suspendTitle')}</b><p>${t('suspendHint')}</p>${field(t('suspendReason'), `<input name="reason" maxlength="200" placeholder="${t('suspendReasonEx')}">`, t('optional'))}<button class="btn danger">${ic('x')} ${t('suspend')}</button></form>`}
+   <div class="acts"><button type="button" class="btn" data-act="closeSheet">${t('close')}</button></div></div>`;
 }
 async function approve(id) {
   const a = S.apps.find(x => x.id === id); if (!a) return;
@@ -811,6 +860,7 @@ function vSheet() {
   else if (s.k === 'studentView') body = sheetStudentView(s.id);
   else if (s.k === 'teacherForm') body = sheetTeacherForm(s.id);
   else if (s.k === 'cred') body = sheetCred(s.c);
+  else if (s.k === 'instView') body = sheetInstView(s.id);
   else if (s.k === 'groupForm') body = sheetGroupForm(s.id, s.kind);
   else if (s.k === 'staffForm') body = sheetStaffForm(s.id);
   else if (s.k === 'lang') body = `<div class="form"><h2 class="h2">${t('chooseLang')}</h2><div class="choices">${Object.entries(LANGS).map(([k, v]) => `<button class="choice ${getLang() === k ? 'on' : ''}" data-act="pickLang" data-v="${k}" lang="${k}"><b>${v.name}</b></button>`).join('')}</div></div>`;
@@ -863,6 +913,11 @@ document.addEventListener('click', async e => {
       case 'closeSheet': S.sheet = null; S.err = ''; render(); break;
       case 'forgot': { const em = document.querySelector('[data-form=dirLogin] [name=email]').value.trim(); if (!em) { S.err = t('email') + ' — ' + t('required'); render(); break; } await sendPasswordResetEmail(auth, em).catch(() => {}); S.err = ''; toast(t('resetSent')); break; }
       case 'approve': el.disabled = true; await approve(v); break;
+      case 'atab': S.atab = v; S.sheet = null; render(); scrollTo(0, 0); break;
+      case 'afilter': S.afilter = v; render(); break;
+      case 'instView': openSheet({ k: 'instView', id: v }); break;
+      case 'reopenApp': await updateDoc(doc(db, 'applications', v), { status: 'pending' }); break;
+      case 'reactivateInst': el.disabled = true; await updateDoc(doc(db, 'institutions', v), { status: 'active', suspendedAt: deleteField(), suspendReason: deleteField() }); S.sheetKey = ''; toast(t('reactivatedMsg')); render(); break;
       case 'rejectApp': await updateDoc(doc(db, 'applications', v), { status: 'rejected' }); break;
       case 'fstatus': S.fstatus = v; render(); break;
       case 'flevel': S.flevel = v; render(); break;
@@ -906,7 +961,7 @@ document.addEventListener('click', async e => {
   } catch (x) { console.error(x); S.busy = false; S.err = errMsg(x); render(); }
 });
 document.addEventListener('input', e => {
-  if (e.target.id === 'q') { S.q = e.target.value; render(); }
+  if (e.target.id === 'q') { if (e.target.dataset.aq) S.aq = e.target.value; else S.q = e.target.value; render(); }
   if (e.target.id === 'sq') { const q = e.target.value.trim().toLowerCase(); document.querySelectorAll('.pick').forEach(p => { p.hidden = q && !p.dataset.name.includes(q); }); }
 });
 document.addEventListener('change', e => {
@@ -931,7 +986,8 @@ document.addEventListener('submit', async e => {
   const k = f.dataset.form, v = Object.fromEntries(new FormData(f)), btn = f.querySelector('button:not([type=button])');
   S.err = ''; if (btn) btn.disabled = true;
   try {
-    if (k === 'dirLogin') { S.busy = true; await signInWithEmailAndPassword(auth, v.email.trim(), v.password); }
+    if (k === 'suspendInst') { await updateDoc(doc(db, 'institutions', f.dataset.id), { status: 'suspended', suspendedAt: new Date().toISOString(), suspendReason: (v.reason || '').trim().slice(0, 200) }); S.sheetKey = ''; toast(t('suspendedMsg')); }
+    else if (k === 'dirLogin') { S.busy = true; await signInWithEmailAndPassword(auth, v.email.trim(), v.password); }
     else if (k === 'dirSignup') {
       S.busy = true; const cred = await createUserWithEmailAndPassword(auth, v.email.trim(), v.password);
       await setDoc(doc(db, 'applications', cred.user.uid), { status: 'pending', instName: v.instName.trim(), type: v.type, country: v.country.trim(), city: v.city.trim(), name: v.name.trim(), phone: v.phone.trim(), email: v.email.trim(), lang: getLang(), createdAt: new Date().toISOString() });

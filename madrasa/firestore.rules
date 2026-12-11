@@ -6,14 +6,17 @@ service cloud.firestore {
     function isAdmin() { return signedIn() && exists(/databases/$(db)/documents/admins/$(uid())); }
     function memPath(i) { return /databases/$(db)/documents/institutions/$(i)/members/$(uid()); }
     function mem(i) { return get(memPath(i)).data; }
-    function isMember(i) { return signedIn() && exists(memPath(i)) && mem(i).active == true; }
+    function inst(i) { return get(/databases/$(db)/documents/institutions/$(i)).data; }
+    // a member whose account is on, whatever the institution's subscription
+    function isMember0(i) { return signedIn() && exists(memPath(i)) && mem(i).active == true; }
+    // ...and whose institution is not suspended by the platform owner
+    function isMember(i) { return isMember0(i) && inst(i).get('status', 'active') != 'suspended'; }
     function isManager(i) { return isMember(i) && mem(i).role in ['director', 'admin']; }
     function isDirector(i) { return isMember(i) && mem(i).role == 'director'; }
     function isTeacher(i) { return isMember(i) && mem(i).role == 'teacher'; }
     function isStudent(i) { return isMember(i) && mem(i).role == 'student'; }
     function myTid(i) { return mem(i).teacherId; }
     function mySid(i) { return mem(i).studentId; }
-    function inst(i) { return get(/databases/$(db)/documents/institutions/$(i)).data; }
 
     // Platform owners: created by hand in the Firebase console only.
     match /admins/{u} {
@@ -53,7 +56,8 @@ service cloud.firestore {
     }
 
     match /institutions/{i} {
-      allow get: if isMember(i) || isAdmin();
+      // members may read it even when suspended, so the app can tell them why
+      allow get: if isMember0(i) || isAdmin();
       allow list: if isAdmin();
       allow create: if isAdmin();
       allow update: if isAdmin()

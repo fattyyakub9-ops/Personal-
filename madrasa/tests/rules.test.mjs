@@ -88,4 +88,15 @@ await t('director saves photo',assertSucceeds(setDoc(doc(dA,'institutions/A/phot
 await t('teacher cannot save photo',assertFails(setDoc(doc(tA,'institutions/A/photos/s1'),{data:'z'})));
 await t('director adds student account',assertSucceeds(setDoc(doc(dA,'institutions/A/members/newst'),{role:'student',studentId:'s2',active:true})));
 await t('director writes student login',assertSucceeds(setDoc(doc(dA,'logins/AAA11_2026-0001'),{instId:'A',email:'e@x.y'})));
+await t('director cannot suspend/unsuspend self',assertFails(updateDoc(doc(dA,'institutions/A'),{status:'suspended'})));
+await t('owner suspends institution',assertSucceeds(updateDoc(doc(own,'institutions/A'),{status:'suspended',suspendReason:'x'})));
+await t('suspended: director still reads institution doc',assertSucceeds(getDoc(doc(dA,'institutions/A'))));
+await t('suspended: director cannot read students',assertFails(getDocs(collection(dA,'institutions/A/students'))));
+await t('suspended: director cannot write students',assertFails(setDoc(doc(dA,'institutions/A/students/zz'),{name:'z'})));
+await t('suspended: teacher cannot read groups',assertFails(getDocs(query(collection(tA,'institutions/A/groups'),where('teacherId','==','T1')))));
+await t('suspended: student cannot read own record',assertFails(getDoc(doc(sA,'institutions/A/students/s1'))));
+await t('suspended: director cannot reactivate',assertFails(updateDoc(doc(dA,'institutions/A'),{status:'active'})));
+await t('other institution unaffected',assertSucceeds(getDocs(collection(dB,'institutions/B/students'))));
+await t('owner reactivates',assertSucceeds(updateDoc(doc(own,'institutions/A'),{status:'active'})));
+await t('reactivated: director reads students again',assertSucceeds(getDocs(collection(dA,'institutions/A/students'))));
 console.log(`\n${n-bad}/${n} passed`);await env.cleanup();process.exit(bad?1:0);
