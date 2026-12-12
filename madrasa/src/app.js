@@ -809,8 +809,11 @@ function studentNow(g) {
   const sl = g.slots || {}, ids = (g.studentIds || []).filter(id => sl[id]).sort((x, y) => toMin(sl[x]) - toMin(sl[y]));
   if (!ids.length) return null;
   const n = nowMin(), times = [...new Set(ids.map(id => toMin(sl[id])))].sort((x, y) => x - y);
+  // each student's turn lasts one slot (the usual gap between times, 30 min by default), never longer
+  const gaps = times.slice(1).map((v, k) => v - times[k]).filter(v => v > 0 && v <= 60);
+  const step = gaps.length ? Math.min(...gaps) : 30;
   for (let k = 0; k < times.length; k++) {
-    const a = times[k], b = times[k + 1] ?? Math.max(toMin(g.end) ?? 0, a + 30);
+    const a = times[k], b = Math.min(a + step, times[k + 1] ?? Infinity);
     if (n >= a && n < b) return ids.filter(id => toMin(sl[id]) === a);
   }
   return null;
