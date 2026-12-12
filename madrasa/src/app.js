@@ -391,7 +391,7 @@ function vDash() {
     <div class="todayatt">${donut(today)}<div class="legend col">${['present', 'late', 'absent', 'excused'].map(k => `<span><i class="dot ${k}"></i>${t(k)} <b>${today[k]}</b></span>`).join('')}</div></div></section>
    <section class="card span2"><h3 class="h3">${t('todaySchedule')} <small>${todays.length}</small></h3>
     ${todays.length ? `<div class="sched">${todays.map(g => { const s = sessionOf(g.id, td), n = s ? Object.keys(s.marks || {}).length : 0, tt = tById(g.teacherId), all = (g.studentIds || []).length;
-      return `<button class="srow" data-act="openGroup" data-v="${g.id}"><span class="stime"><b>${g.start ? fmtTime(g.start) : '—'}</b><small>${g.end ? fmtTime(g.end) : ''}</small></span><div class="av ${g.kind}">${ic(g.kind === 'class' ? 'cal' : 'book', 18)}</div><div class="grow"><b>${esc(gTitle(g))}</b><span class="meta">${esc(tt ? tt.name : '—')} · ${t('studentsCount', { n: all })}</span></div><div class="prog"><i style="width:${all ? n / all * 100 : 0}%"></i></div>${n ? pill(t('tallyOf', { a: n, b: all }), 'ok') : pill(t('notRecorded'), 'none')}</button>`; }).join('')}</div>` : `<div class="emptyday">${ic('cal', 28)}<p>${t('noLessonsToday')}</p></div>`}</section>
+      return `<button class="srow" data-act="openGroup" data-v="${g.id}"><span class="stime"><b>${g.start ? fmtTime(g.start) : '—'}</b><small>${g.end ? fmtTime(g.end) : ''}</small></span><div class="av ${g.kind}">${ic(g.kind === 'class' ? 'cal' : 'book', 18)}</div><div class="grow"><b>${esc(gTitle(g))}</b><span class="meta">${esc(tt ? tt.name : '—')} · ${t('studentsCount', { n: all })}</span></div><div class="prog"><i style="width:${all ? n / all * 100 : 0}%"></i></div>${groupNow(g) || studentNow(g) ? nowPill() : ''}${n ? pill(t('tallyOf', { a: n, b: all }), 'ok') : pill(t('notRecorded'), 'none')}</button>`; }).join('')}</div>` : `<div class="emptyday">${ic('cal', 28)}<p>${t('noLessonsToday')}</p></div>`}</section>
    <section class="card"><h3 class="h3">${t('tActivity')}</h3>${tch.length ? `<div class="tact">${tch.map(x => { const d = lastOf(x), gs = S.groups.filter(g => g.teacherId === x.id).length;
       return `<div class="trow"><div class="av">${esc(String(x.name).trim()[0] || '?')}</div><div class="grow"><b>${esc(x.name)}</b><span class="meta">${t('groupsN', { n: gs })} · ${d ? t('lastRec') + ' ' + fmt(d, { weekday: 'short', day: 'numeric', month: 'short' }) : t('noRecYet')}</span></div>${d === td ? `<i class="dot present" title="${t('today')}"></i>` : ''}</div>`; }).join('')}</div>` : `<p class="note">${t('noTeachers')}</p>`}</section>
   </div>`;
@@ -613,7 +613,6 @@ const attOf = d => S.staffAtt.find(x => x.id === d);
 const markOf = (d, k) => { const r = attOf(d); return (r && r.marks && r.marks[k]) || null; };
 const nearWork = (s, dir) => { for (let i = 0; i < 8; i++) { const d = addDays(s, i * dir); if (workDays().includes(dt(d).getDay())) return d; } return s; };
 const nowHM = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
-const toMin = v => { const [h, m] = String(v).split(':').map(Number); return h * 60 + m; };
 // worked minutes for one mark: null when times are missing, -1 when check-out is before check-in
 const workMin = x => { if (!x || !x.time || !x.out || (x.status !== 'present' && x.status !== 'late')) return null; const d = toMin(x.out) - toMin(x.time); return d > 0 ? d : -1; };
 const fail = e => { console.error(e); toast(errMsg(e)); };
@@ -760,7 +759,9 @@ function vTeacherHome() {
   const done = today.reduce((n, g) => { const s = sessionOf(g.id, td); return n + (s ? Object.keys(s.marks || {}).length : 0); }, 0);
   const due = today.reduce((n, g) => n + (g.studentIds || []).length, 0);
   const card = (g, isToday) => { const s = sessionOf(g.id, td), n = s ? Object.keys(s.marks || {}).length : 0, all = (g.studentIds || []).length;
-    return `<button class="gcard ${g.kind} ${isToday ? 'today' : ''}" data-act="openGroup" data-v="${g.id}"><div class="gtop"><div class="av ${g.kind}">${ic(g.kind === 'class' ? 'cal' : 'book', 20)}</div><div class="grow"><b>${esc(gTitle(g))}</b><span class="meta">${t(g.kind === 'class' ? 'kindClass' : 'kindHalaqa')} · ${t('studentsCount', { n: all })}</span></div>${isToday ? (n ? pill(t('tallyOf', { a: n, b: all }), 'ok') : pill(t('today'), 'gold')) : ''}</div>
+    const sn = isToday ? studentNow(g) : null, on = isToday && (groupNow(g) || !!sn);
+    return `<button class="gcard ${g.kind} ${isToday ? 'today' : ''} ${on ? 'now' : ''}" data-act="openGroup" data-v="${g.id}"><div class="gtop"><div class="av ${g.kind}">${ic(g.kind === 'class' ? 'cal' : 'book', 20)}</div><div class="grow"><b>${esc(gTitle(g))}</b><span class="meta">${t(g.kind === 'class' ? 'kindClass' : 'kindHalaqa')} · ${t('studentsCount', { n: all })}</span></div>${on ? nowPill() : isToday ? (n ? pill(t('tallyOf', { a: n, b: all }), 'ok') : pill(t('today'), 'gold')) : ''}</div>
+    ${sn && sn.length ? `<div class="nowturn">${t('nowTurn')}: <b>${sn.map(id => esc((sById(id) || {}).name || '')).join('، ')}</b></div>` : ''}
     <div class="gmeta"><span>${ic('clock', 15)} ${g.start ? fmtTime(g.start) + (g.end ? ' – ' + fmtTime(g.end) : '') : '—'}</span><span>${ic('cal', 15)} ${(g.days || []).map(d => dayName(d, 'short')).join(' · ') || '—'}</span></div>
     ${isToday ? `<div class="prog full"><i style="width:${all ? n / all * 100 : 0}%"></i></div>` : ''}</button>`; };
   return welcome(esc(t('welcomeT', { name: '\u0001' })).replace('\u0001', `<bdi>${esc(name)}</bdi>`), esc(t('teacherLead')))
@@ -795,15 +796,36 @@ function lastHifz(g, sid) {
   const prev = S.sessions.filter(x => x.groupId === g.id && x.date < S.day && x.marks && x.marks[sid] && x.marks[sid].hifz && x.marks[sid].hifz.surah).sort((a, b) => b.date.localeCompare(a.date))[0];
   return prev ? prev.marks[sid].hifz : null;
 }
+// "Now": the lesson or student whose time it is, today only
+const toMin = v => { if (!v) return null; const [h, m] = String(v).split(':').map(Number); return h * 60 + (m || 0); };
+const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+function groupNow(g) {
+  if (!(g.days || []).includes(dt(todayIso()).getDay())) return false;
+  const a = toMin(g.start); if (a == null) return false;
+  const b = toMin(g.end) ?? a + 60, n = nowMin(); return n >= a && n < b;
+}
+function studentNow(g) {
+  if (!(g.days || []).includes(dt(todayIso()).getDay())) return null;
+  const sl = g.slots || {}, ids = (g.studentIds || []).filter(id => sl[id]).sort((x, y) => toMin(sl[x]) - toMin(sl[y]));
+  if (!ids.length) return null;
+  const n = nowMin(), times = [...new Set(ids.map(id => toMin(sl[id])))].sort((x, y) => x - y);
+  for (let k = 0; k < times.length; k++) {
+    const a = times[k], b = times[k + 1] ?? Math.max(toMin(g.end) ?? 0, a + 30);
+    if (n >= a && n < b) return ids.filter(id => toMin(sl[id]) === a);
+  }
+  return null;
+}
+const nowPill = () => `<span class="nowpill"><i></i>${t('nowLabel')}</span>`;
 function vHalaqaDay(g) {
   const ses = sessionOf(g.id, S.day), marks = (ses && ses.marks) || {};
   const sl = g.slots || {}, st = groupStudents(g).sort((a, b) => String(sl[a.id] || '99').localeCompare(String(sl[b.id] || '99')) || String(a.name).localeCompare(String(b.name), locale()));
   if (!st.length) return empty(t('noStudents'));
-  const anySlot = st.some(s => sl[s.id]);
-  const banner = g.start || g.end ? `<div class="gtime">${ic('clock', 18)}<span>${t('groupTime')}</span><b><bdi>${g.start ? fmtTime(g.start) : '—'}</bdi>${g.end ? ` – <bdi>${fmtTime(g.end)}</bdi>` : ''}</b></div>` : '';
+  const anySlot = st.some(s => sl[s.id]), today = S.day === todayIso(), nowIds = today && anySlot ? studentNow(g) || [] : [];
+  const banner = gBanner(g);
   return banner + tallyCard(g, ses) + `<div class="cards">${st.map(s => { const m = marks[s.id], open = S.open === s.id, kind = (g.kinds || {})[s.id] || 'hifz', slot = (g.slots || {})[s.id];
     let det = ''; if (m) { if (m.hifz && m.hifz.surah) det += `<span>${t('hifz')}: <b>${SUR[m.hifz.surah - 1]} ${esc(m.hifz.from)}–${esc(m.hifz.to)}</b></span>`; if (m.review) det += `<span>${t('review')}: <b>${esc(m.review)}</b></span>`; if (m.grade) det += `<span>${t('assessment')}: <b>${t(GR.find(x => x[0] === m.grade)?.[1] || '')}</b></span>`; if (m.reason) det += `<span>${t('reason')}: <b>${esc(m.reason)}</b></span>`; }
-    return `<article class="scard ${m ? m.status : ''}"><div class="shead">${anySlot ? `<div class="tchip ${slot ? '' : 'none'}">${slot ? fmtTime(slot) : '—'}</div>` : avatar(s)}<div class="grow"><b>${esc(s.name)}</b><span class="meta">${t(kind === 'mur' ? 'kindMur' : 'kindHifz')}</span></div>${m ? pill(t(m.status), m.status) : pill(t('notRecorded'), 'none')}</div>
+    const isNow = nowIds.includes(s.id);
+    return `<article class="scard ${m ? m.status : ''} ${isNow ? 'now' : ''}" ${isNow ? 'id="nowcard"' : ''}><div class="shead">${anySlot ? `<div class="tchip ${slot ? '' : 'none'}">${slot ? fmtTime(slot) : '—'}</div>` : avatar(s)}<div class="grow"><b>${esc(s.name)} ${isNow ? nowPill() : ''}</b><span class="meta">${t(kind === 'mur' ? 'kindMur' : 'kindHifz')}</span></div>${m ? pill(t(m.status), m.status) : pill(t('notRecorded'), 'none')}</div>
     ${det ? `<div class="det">${det}</div>` : ''}
     ${open ? slotForm(g, s, m, kind) : `<div class="qk"><button class="btn ok" data-act="quick" data-st="present" data-v="${s.id}">${ic('check', 16)} ${t('present')}</button><button class="btn no" data-act="quick" data-st="absent" data-v="${s.id}">${ic('x', 16)} ${t('absent')}</button><button class="btn sq" data-act="openSlot" data-v="${s.id}" aria-label="${t('details')}">${ic('dots', 18)}</button></div>`}</article>`; }).join('')}</div>` + weekGrid(g);
 }
@@ -830,11 +852,17 @@ function weekGrid(g) {
   ${st.map((s, i) => { const ms = []; const cells = days.map(d => { const x = sessionOf(g.id, d), m = x && x.marks && x.marks[s.id]; ms.push(m); return `<td>${m ? `<span class="mk ${m.status}">${markSym(m.status)}</span>` : (d <= todayIso() ? '<span class="mk e">·</span>' : '')}</td>`; }).join('');
     return `<tr><td class="n">${i + 1}</td><td class="nm">${esc(s.name)}</td>${cells}<td class="n">${rateOf(ms)}</td></tr>`; }).join('')}</tbody></table></div></section>`;
 }
+// group time banner, with "now" while the lesson is on (when no per-student times are shown)
+function gBanner(g) {
+  if (!g.start && !g.end) return '';
+  const on = S.day === todayIso() && groupNow(g) && !(g.kind === 'halaqa' && (g.studentIds || []).some(id => (g.slots || {})[id]));
+  return `<div class="gtime ${on ? 'now' : ''}">${ic('clock', 18)}<span>${t(g.kind === 'class' ? 'lessonTime' : 'groupTime')}</span><b><bdi>${g.start ? fmtTime(g.start) : '—'}</bdi>${g.end ? ` – <bdi>${fmtTime(g.end)}</bdi>` : ''}</b>${on ? nowPill() : ''}</div>`;
+}
 function vClassDay(g) {
   const ses = sessionOf(g.id, S.day), marks = (ses && ses.marks) || {}, L = (ses && ses.lesson) || {};
   const st = groupStudents(g).sort((a, b) => String(a.name).localeCompare(String(b.name), locale()));
   const prev = S.sessions.filter(x => x.groupId === g.id && x.lesson && (x.lesson.topic || x.lesson.book) && x.date !== S.day).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
-  return tallyCard(g, ses) + `<section class="card"><h3 class="h3">${t('attendance')}</h3>${st.length ? `<div class="att">${st.map((s, i) => { const m = marks[s.id];
+  return gBanner(g) + tallyCard(g, ses) + `<section class="card"><h3 class="h3">${t('attendance')}</h3>${st.length ? `<div class="att">${st.map((s, i) => { const m = marks[s.id];
      return `<div class="arow ${m ? m.status : ''}"><span class="n">${i + 1}</span><b class="grow">${esc(s.name)}</b><div class="mini">${['present', 'late', 'absent', 'excused'].map(k => `<button class="${m && m.status === k ? 'on ' + k : ''}" data-act="quick" data-st="${k}" data-v="${s.id}" aria-label="${t(k)}" title="${t(k)}">${markSym(k)}</button>`).join('')}</div></div>`; }).join('')}</div>` : empty(t('noStudents'))}</section>
   <form class="card form" data-form="lesson"><h3 class="h3">${t('lesson')}</h3>
    ${field(t('book'), inp('book', L.book, 'maxlength="100"'))}
@@ -892,6 +920,8 @@ function render() {
   renderToast();
   if (scr === 'landing') initLanding(); else stopLanding();
 }
+// refresh the "now" markers every minute (not while a form sheet is open)
+setInterval(() => { if (S.screen === 'main' && !S.sheet && !(document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))) render(); }, 60000);
 function renderToast() { const el = $('toast'); if (el) { el.textContent = S.toast; el.className = S.toast ? 'show' : ''; } }
 const openSheet = sh => { S.err = ''; S.sheet = sh; S.sheetKey = null; render(); };
 
@@ -932,7 +962,7 @@ document.addEventListener('click', async e => {
       case 'addHist': { const box = $('histRows'); box.insertAdjacentHTML('beforeend', histRow({ year: schoolYear(), result: 'current' })); break; }
       case 'delHist': el.closest('.hrowf').remove(); break;
       case 'delPhoto': { const f = el.closest('form'); f.photo.value = 'DEL'; const im = $('phPrev'); im.hidden = true; im.removeAttribute('src'); im.removeAttribute('data-photo'); el.remove(); break; }
-      case 'openGroup': { const g = gById(v); S.sheet = null; S.gid = v; S.open = null; S.day = nearDay(g, todayIso(), -1); render(); scrollTo(0, 0); break; }
+      case 'openGroup': { const g = gById(v); S.sheet = null; S.gid = v; S.open = null; S.day = nearDay(g, todayIso(), -1); render(); scrollTo(0, 0); const nc = $('nowcard'); if (nc) setTimeout(() => nc.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150); break; }
       case 'closeGroup': S.gid = null; S.open = null; render(); break;
       case 'dayToday': S.day = nearDay(gById(S.gid), todayIso(), -1); S.open = null; render(); scrollTo({ top: 0, behavior: 'smooth' }); break;
       case 'pickDay': S.day = v; S.open = null; render(); scrollTo({ top: 0, behavior: 'smooth' }); break;
