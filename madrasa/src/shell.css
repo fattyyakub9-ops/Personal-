@@ -215,3 +215,8 @@
 .gtime.now{border-color:var(--gold);background:var(--gold2)}
 .nowturn{font-size:14px;color:var(--ink);background:var(--gold2);border-radius:10px;padding:6px 10px}
 @media print{.nowpill{display:none}}
+
+.scard.done .shead{cursor:pointer;border-radius:12px}
+.scard.done .shead:focus-visible{outline:2px solid var(--gold,#c9a54a);outline-offset:4px}
+.scard.done .det{margin-bottom:0}
+.edhint{color:#a8873a;font-weight:600;white-space:nowrap}

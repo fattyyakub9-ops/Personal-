@@ -828,9 +828,9 @@ function vHalaqaDay(g) {
   return banner + tallyCard(g, ses) + `<div class="cards">${st.map(s => { const m = marks[s.id], open = S.open === s.id, kind = (g.kinds || {})[s.id] || 'hifz', slot = (g.slots || {})[s.id];
     let det = ''; if (m) { if (m.hifz && m.hifz.surah) det += `<span>${t('hifz')}: <b>${SUR[m.hifz.surah - 1]} ${esc(m.hifz.from)}–${esc(m.hifz.to)}</b></span>`; if (m.review) det += `<span>${t('review')}: <b>${esc(m.review)}</b></span>`; if (m.grade) det += `<span>${t('assessment')}: <b>${t(GR.find(x => x[0] === m.grade)?.[1] || '')}</b></span>`; if (m.reason) det += `<span>${t('reason')}: <b>${esc(m.reason)}</b></span>`; }
     const isNow = nowIds.includes(s.id);
-    return `<article class="scard ${m ? m.status : ''} ${isNow ? 'now' : ''}" ${isNow ? 'id="nowcard"' : ''}><div class="shead">${anySlot ? `<div class="tchip ${slot ? '' : 'none'}">${slot ? fmtTime(slot) : '—'}</div>` : avatar(s)}<div class="grow"><b>${esc(s.name)} ${isNow ? nowPill() : ''}</b><span class="meta">${t(kind === 'mur' ? 'kindMur' : 'kindHifz')}</span></div>${m ? pill(t(m.status), m.status) : pill(t('notRecorded'), 'none')}</div>
+    return `<article class="scard ${m ? m.status : ''} ${isNow ? 'now' : ''} ${m && !open ? 'done' : ''}" ${isNow ? 'id="nowcard"' : ''}><div class="shead" ${m && !open ? `data-act="openSlot" data-v="${s.id}" role="button" tabindex="0" title="${t('tapEdit')}"` : ''}>${anySlot ? `<div class="tchip ${slot ? '' : 'none'}">${slot ? fmtTime(slot) : '—'}</div>` : avatar(s)}<div class="grow"><b>${esc(s.name)} ${isNow ? nowPill() : ''}</b><span class="meta">${t(kind === 'mur' ? 'kindMur' : 'kindHifz')}${m && !open ? ` · <span class="edhint">✎ ${t('tapEdit')}</span>` : ''}</span></div>${m ? pill(t(m.status), m.status) : pill(t('notRecorded'), 'none')}</div>
     ${det ? `<div class="det">${det}</div>` : ''}
-    ${open ? slotForm(g, s, m, kind) : `<div class="qk"><button class="btn ok" data-act="quick" data-st="present" data-v="${s.id}">${ic('check', 16)} ${t('present')}</button><button class="btn no" data-act="quick" data-st="absent" data-v="${s.id}">${ic('x', 16)} ${t('absent')}</button><button class="btn sq" data-act="openSlot" data-v="${s.id}" aria-label="${t('details')}">${ic('dots', 18)}</button></div>`}</article>`; }).join('')}</div>` + weekGrid(g);
+    ${open ? slotForm(g, s, m, kind) : m ? '' : `<div class="qk"><button class="btn ok" data-act="quick" data-st="present" data-v="${s.id}">${ic('check', 16)} ${t('present')}</button><button class="btn no" data-act="quick" data-st="absent" data-v="${s.id}">${ic('x', 16)} ${t('absent')}</button><button class="btn sq" data-act="openSlot" data-v="${s.id}" aria-label="${t('details')}">${ic('dots', 18)}</button></div>`}</article>`; }).join('')}</div>` + weekGrid(g);
 }
 function slotForm(g, s, m, kind) {
   m = m || { status: 'present' };
@@ -1055,5 +1055,5 @@ document.addEventListener('submit', async e => {
   } catch (x) { console.error(x); S.err = errMsg(x); }
   S.busy = false; if (btn) btn.disabled = false; render();
 });
-addEventListener('keydown', e => { if (e.key === 'Escape' && S.sheet) { S.sheet = null; render(); } else if (e.key === 'Enter' && e.target.matches && e.target.matches('tr[data-act]')) e.target.click(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && S.sheet) { S.sheet = null; render(); } else if (e.key === 'Enter' && e.target.matches && e.target.matches('tr[data-act],[role=button][data-act]')) e.target.click(); });
 render();

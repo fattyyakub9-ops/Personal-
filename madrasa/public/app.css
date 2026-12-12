@@ -510,6 +510,11 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
 .gtime.now{border-color:var(--gold);background:var(--gold2)}
 .nowturn{font-size:14px;color:var(--ink);background:var(--gold2);border-radius:10px;padding:6px 10px}
 @media print{.nowpill{display:none}}
+
+.scard.done .shead{cursor:pointer;border-radius:12px}
+.scard.done .shead:focus-visible{outline:2px solid var(--gold,#c9a54a);outline-offset:4px}
+.scard.done .det{margin-bottom:0}
+.edhint{color:#a8873a;font-weight:600;white-space:nowrap}
 /* ───────────── public homepage ───────────── */
 .ld{--night:#05211a;--night2:#0b3d2e;--goldl:#e7c46e;--cream:#f8f6f0;--ldcard:#fff;--ldink:#10231c;--ldmute:#55685f;--ldline:#e5e2d8;
   background:var(--cream);color:var(--ldink);overflow-x:clip}
