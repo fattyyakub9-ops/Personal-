@@ -27,7 +27,7 @@ const LT = {
     f6t: 'تقييم الأداء', f6d: 'ممتاز، جيد، مقبول، يحتاج إعادة — تقييم لكل تسميع يُحفظ في سجلّ الطالب.',
     f7t: 'تقارير أسبوعية وشهرية', f7d: 'جداول مرتّبة لكل حلقة وفصل ومعلم، تُطبع أو تُحفظ PDF وتُرسل للإدارة.',
     f8t: 'الجداول والمواعيد', f8d: 'أيام الدراسة تحدّدها المؤسسة، وأوقات الحلقات والحصص أمام كل معلم.',
-    f9t: 'لوحة المؤسسة', f9d: 'أعداد الطلاب والمعلمين، وحضور اليوم، ونشاط المعلمين — نظرة واحدة على كل شيء.',
+    f9t: 'لوحة المؤسسة', f9d: 'أعداد الطلاب والمعلمين، وحضور اليوم، ونشاط المعلمين — نظرة واحدة على كل شيء.', f10t: 'يعمل بدون إنترنت', f10d: 'يسجّل المعلم الحضور والحفظ حتى لو انقطع الإنترنت، ويُرسل التطبيق كل شيء وحده حين يعود الاتصال.', f11t: 'نسخة احتياطية في Excel', f11d: 'بضغطة واحدة يحمّل المدير كل بيانات مؤسسته في ملف Excel: الطلاب والمعلمون والحضور والحفظ والدروس.', f12t: 'بلغتك', f12d: 'العربية والإنجليزية والفرنسية، والواجهة تتّجه من اليمين أو من اليسار حسب اللغة.',
     howK: 'كيف تعمل', howT: 'ستّ خطوات من التسجيل إلى التقرير',
     s1t: 'أنشئ حساب مؤسستك', s1d: 'سجّل مركزك أو مدرستك، ويُفعَّل الحساب بعد المراجعة.',
     s2t: 'سجّل طلابك', s2d: 'بالاسم والصف وتاريخ الالتحاق، وصورة إن شئت.',
@@ -65,7 +65,7 @@ const LT = {
     f6t: 'Performance grading', f6d: 'Excellent, good, pass, needs revision — every recitation graded and kept on record.',
     f7t: 'Weekly & monthly reports', f7d: 'Clean tables per circle, class and teacher, printed or saved as PDF for the office.',
     f8t: 'Schedules', f8d: 'Your institution sets its own school days; each teacher sees their circle and lesson times.',
-    f9t: 'Institution dashboard', f9d: 'Students, teachers, today’s attendance and teacher activity — everything at a glance.',
+    f9t: 'Institution dashboard', f9d: 'Students, teachers, today’s attendance and teacher activity — everything at a glance.', f10t: 'Works offline', f10d: 'Teachers record attendance and memorisation even when the internet drops; everything is sent automatically when the connection returns.', f11t: 'Excel backup', f11d: 'One tap downloads all your institution’s data to Excel: students, teachers, attendance, memorisation and lessons.', f12t: 'In your language', f12d: 'Arabic, English and French — the whole interface flows right-to-left or left-to-right to match.',
     howK: 'How it works', howT: 'Six steps from sign-up to report',
     s1t: 'Create your institution account', s1d: 'Register your centre or school; it is activated after review.',
     s2t: 'Register your students', s2d: 'Name, grade, joining date — and a photo if you like.',
@@ -103,7 +103,7 @@ const LT = {
     f6t: 'Évaluation', f6d: 'Excellent, bien, passable, à reprendre — chaque récitation est notée et conservée.',
     f7t: 'Rapports hebdo et mensuels', f7d: 'Des tableaux clairs par groupe, classe et enseignant, imprimables ou en PDF.',
     f8t: 'Emplois du temps', f8d: 'L’établissement fixe ses jours ; chaque enseignant voit ses horaires.',
-    f9t: 'Tableau de bord', f9d: 'Élèves, enseignants, présences du jour et activité — tout en un coup d’œil.',
+    f9t: 'Tableau de bord', f9d: 'Élèves, enseignants, présences du jour et activité — tout en un coup d’œil.', f10t: 'Fonctionne hors ligne', f10d: 'Les enseignants saisissent présences et mémorisation même sans internet ; tout part automatiquement au retour de la connexion.', f11t: 'Sauvegarde Excel', f11d: 'En un geste, le directeur télécharge toutes les données de l’établissement dans Excel : élèves, enseignants, présences, mémorisation et cours.', f12t: 'Dans votre langue', f12d: 'Arabe, anglais et français — l’interface s’oriente de droite à gauche ou de gauche à droite.',
     howK: 'Fonctionnement', howT: 'Six étapes de l’inscription au rapport',
     s1t: 'Créez le compte de l’établissement', s1d: 'Inscrivez votre centre ou école ; activation après vérification.',
     s2t: 'Inscrivez vos élèves', s2d: 'Nom, classe, date d’entrée — et une photo si vous voulez.',
@@ -135,6 +135,9 @@ const P = {
   pause: '<path d="M9 5v14M15 5v14"/>', play: '<path d="M7 5v14l12-7Z"/>',
   dot: '<path d="m6 12.5 4 4 8-9"/>', globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z"/>',
   shield: '<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V6Z"/><path d="m8.8 12 2.2 2.2 4.2-4.2"/>',
+  wifi: '<path d="M2.5 8.5a14 14 0 0 1 19 0"/><path d="M5.5 12a9.5 9.5 0 0 1 13 0"/><path d="M8.7 15.4a5 5 0 0 1 6.6 0"/><path d="M12 19h.01"/><path d="m3 3 18 18"/>',
+  dl: '<path d="M12 3.5v11"/><path d="m7.5 10 4.5 4.5 4.5-4.5"/><path d="M4.5 15.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/>',
+  lang: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.6 2.7 3.8 5.7 3.8 9s-1.2 6.3-3.8 9c-2.6-2.7-3.8-5.7-3.8-9S9.4 5.7 12 3Z"/>',
   phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
 };
 const I = (n, s = 24) => `<svg class="ldi" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
@@ -212,7 +215,7 @@ const SN = ['scene1', 'scene2', 'scene3'];
 
 /* ───────────── page ───────────── */
 export function vLanding(logo) {
-  const feats = [['users', 1], ['teacher', 2], ['quran', 3], ['layers', 4], ['check', 5], ['star', 6], ['chart', 7], ['clock', 8], ['grid', 9]];
+  const feats = [['users', 1], ['teacher', 2], ['quran', 3], ['layers', 4], ['check', 5], ['star', 6], ['chart', 7], ['clock', 8], ['grid', 9], ['wifi', 10], ['dl', 11], ['lang', 12]];
   const langs = Object.entries(LANGS).map(([k, v]) => `<button class="${getLang() === k ? 'on' : ''}" data-act="pickLang" data-v="${k}" lang="${k}">${v.name}</button>`).join('');
   return `<div class="ld">
   <header class="ldnav" id="ldnav"><div class="ldwrap"><a class="ldbrand" href="#top" data-act="ldScroll" data-v="top">${logo(36)}<b>${brandName()}</b></a>

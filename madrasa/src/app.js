@@ -2,8 +2,9 @@ import { t, setLang, getLang, savedLang, LANGS, locale } from './i18n.js';
 import { auth, db, createAccount, EMU } from './fb.js';
 import { vLanding, initLanding, stopLanding, landingAct } from './landing.js';
 import { SUR, AY } from './quran.js';
+import { makeXlsx } from './xlsx.js';
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail, updatePassword } from 'firebase/auth';
-import { waitForPendingWrites, doc, getDoc, setDoc as _setDoc, updateDoc as _updateDoc, collection, query, where, onSnapshot, writeBatch as _writeBatch, deleteField } from 'firebase/firestore';
+import { getDocs, waitForPendingWrites, doc, getDoc, setDoc as _setDoc, updateDoc as _updateDoc, collection, query, where, onSnapshot, writeBatch as _writeBatch, deleteField } from 'firebase/firestore';
 
 /* ───────────── helpers ───────────── */
 const $ = id => document.getElementById(id);
@@ -759,6 +760,57 @@ async function setStaffTime(k, f, val) {
 }
 
 /* ───────────── settings ───────────── */
+/* ───────────── backup: the whole institution as one Excel file ───────────── */
+const XH = {
+  ar: { students: 'الطلاب', teachers: 'المعلمون', groups: 'الحلقات والمواد', quran: 'سجل الحلقات', lessons: 'سجل الدروس', staff: 'حضور الموظفين',
+    sCols: ['#', 'رقم الطالب', 'الاسم', 'الصف', 'الحالة', 'الحلقات والمواد', 'ولي الأمر', 'هاتف ولي الأمر', 'هاتف الطالب', 'تاريخ الميلاد', 'تاريخ الالتحاق', 'تاريخ التسجيل', 'العنوان', 'ملاحظات'],
+    tCols: ['#', 'الاسم', 'رمز المعلم', 'الهاتف', 'الحالة', 'الحلقات والمواد', 'ملاحظات'],
+    gCols: ['#', 'الاسم', 'النوع', 'المعلم', 'المادة', 'الصف', 'الشعبة / القاعة', 'الأيام', 'من', 'إلى', 'عدد الطلاب', 'الطلاب'],
+    qCols: ['التاريخ', 'اليوم', 'الحلقة', 'المعلم', 'الطالب', 'الحالة', 'السورة', 'من آية', 'إلى آية', 'المراجعة', 'التقييم', 'السبب', 'ملاحظة'],
+    lCols: ['التاريخ', 'اليوم', 'المادة', 'المعلم', 'الكتاب', 'من صفحة', 'إلى صفحة', 'الوحدة', 'الفصل', 'الموضوع', 'ملاحظات', 'حاضر', 'غائب'],
+    fCols: ['التاريخ', 'اليوم', 'الاسم', 'الوظيفة', 'الحالة', 'الحضور', 'الانصراف', 'ساعات العمل'] },
+  en: { students: 'Students', teachers: 'Teachers', groups: 'Groups & subjects', quran: 'Quran records', lessons: 'Lesson log', staff: 'Staff attendance',
+    sCols: ['#', 'Student no.', 'Name', 'Grade', 'Status', 'Groups & subjects', 'Guardian', 'Guardian phone', 'Student phone', 'Birth date', 'Joined', 'Registered', 'Address', 'Notes'],
+    tCols: ['#', 'Name', 'Teacher code', 'Phone', 'Status', 'Groups & subjects', 'Notes'],
+    gCols: ['#', 'Name', 'Type', 'Teacher', 'Subject', 'Grade', 'Section / room', 'Days', 'From', 'To', 'Students', 'Student names'],
+    qCols: ['Date', 'Day', 'Group', 'Teacher', 'Student', 'Status', 'Surah', 'From ayah', 'To ayah', 'Revision', 'Assessment', 'Reason', 'Note'],
+    lCols: ['Date', 'Day', 'Subject', 'Teacher', 'Book', 'From page', 'To page', 'Unit', 'Chapter', 'Topic', 'Notes', 'Present', 'Absent'],
+    fCols: ['Date', 'Day', 'Name', 'Job', 'Status', 'Check-in', 'Check-out', 'Hours worked'] },
+  fr: { students: 'Élèves', teachers: 'Enseignants', groups: 'Groupes et matières', quran: 'Suivi coranique', lessons: 'Cahier de cours', staff: 'Présence du personnel',
+    sCols: ['#', 'N° élève', 'Nom', 'Classe', 'Statut', 'Groupes et matières', 'Tuteur', 'Tél. tuteur', 'Tél. élève', 'Date de naissance', 'Arrivée', 'Inscription', 'Adresse', 'Notes'],
+    tCols: ['#', 'Nom', 'Code enseignant', 'Téléphone', 'Statut', 'Groupes et matières', 'Notes'],
+    gCols: ['#', 'Nom', 'Type', 'Enseignant', 'Matière', 'Classe', 'Section / salle', 'Jours', 'De', 'À', 'Élèves', 'Noms des élèves'],
+    qCols: ['Date', 'Jour', 'Groupe', 'Enseignant', 'Élève', 'Statut', 'Sourate', 'Du verset', 'Au verset', 'Révision', 'Évaluation', 'Motif', 'Note'],
+    lCols: ['Date', 'Jour', 'Matière', 'Enseignant', 'Livre', 'De la page', 'À la page', 'Unité', 'Chapitre', 'Sujet', 'Notes', 'Présents', 'Absents'],
+    fCols: ['Date', 'Jour', 'Nom', 'Poste', 'Statut', 'Arrivée', 'Départ', 'Heures'] },
+};
+async function exportXlsx() {
+  const H = XH[getLang()] || XH.en, nm = (L, id) => ((L.find(x => x.id === id) || {}).name || ''), num = v => v === '' || v == null || isNaN(+v) ? (v || '') : +v;
+  const stLabel = x => t({ active: 'stActive', inactive: 'stInactive', left: 'stLeft' }[x || 'active'] || 'stActive');
+  const gradeLabel = g => g ? t((GR.find(x => x[0] === g) || [])[1] || '') : '';
+  const groupsOf = sid => S.groups.filter(g => (g.studentIds || []).includes(sid)).map(g => g.name).join('، ');
+  const all = (await getDocs(collection(db, instPath('sessions')))).docs.map(d => d.data()).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const day = d => dayName(dt(d).getDay());
+  const students = [H.sCols, ...S.students.slice().sort(byName).map((s, i) => [i + 1, s.regNo || '', s.name, s.level || '', stLabel(s.status), groupsOf(s.id), s.guardianName || '', s.guardianPhone || '', s.phone || '', s.birthDate || '', s.joinDate || '', s.regDate || '', s.address || '', s.notes || ''])];
+  const teachers = [H.tCols, ...S.teachers.slice().sort(byName).map((x, i) => [i + 1, x.name, x.code || '', x.phone || '', x.active === false ? t('stInactive') : t('stActive'), S.groups.filter(g => g.teacherId === x.id).map(g => g.name).join('، '), x.notes || ''])];
+  const groups = [H.gCols, ...S.groups.slice().sort(byName).map((g, i) => [i + 1, g.name, t(g.kind === 'class' ? 'kindClass' : 'kindHalaqa'), nm(S.teachers, g.teacherId), g.subject || '', g.grade || '', g.room || '', (g.days || []).map(d => dayName(d)).join('، '), g.start || '', g.end || '', (g.studentIds || []).length, (g.studentIds || []).map(id => nm(S.students, id)).join('، ')])];
+  const quran = [H.qCols], lessons = [H.lCols];
+  all.forEach(se => { const g = gById(se.groupId) || {}, marks = se.marks || {};
+    if (g.kind === 'class') { const ms = Object.values(marks), L = se.lesson || {};
+      if (se.lesson || ms.length) lessons.push([se.date, day(se.date), g.name || '', nm(S.teachers, se.teacherId), L.book || '', num(L.fromPage), num(L.toPage), L.unit || '', L.chapter || '', L.topic || '', L.notes || '', ms.filter(m => m.status === 'present' || m.status === 'late').length, ms.filter(m => m.status === 'absent' || m.status === 'excused').length]);
+      return; }
+    Object.entries(marks).sort((a, b) => nm(S.students, a[0]).localeCompare(nm(S.students, b[0]), locale())).forEach(([sid, m]) => { const h = m.hifz || {};
+      quran.push([se.date, day(se.date), g.name || '', nm(S.teachers, se.teacherId), nm(S.students, sid), t(m.status || ''), h.surah ? SUR[h.surah - 1] : '', num(h.from), num(h.to), m.review || '', gradeLabel(m.grade), m.reason || '', m.note || '']); }); });
+  const P = [...S.staff.map(x => ({ key: 's_' + x.id, name: x.name, job: x.job || '' })), ...S.teachers.map(x => ({ key: 't_' + x.id, name: x.name, job: t('teacher') }))];
+  const staff = [H.fCols];
+  S.staffAtt.slice().sort((a, b) => String(a.id).localeCompare(String(b.id))).forEach(r => Object.entries(r.marks || {}).forEach(([k, x]) => { const p = P.find(q => q.key === k); if (!p || !x) return; const w = workMin(x);
+    staff.push([r.id, day(r.id), p.name, p.job, t(x.status || ''), x.time || '', x.out || '', w > 0 ? `${Math.floor(w / 60)}:${pad(w % 60)}` : '']); }));
+  const bytes = makeXlsx([{ name: H.students, rows: students }, { name: H.teachers, rows: teachers }, { name: H.groups, rows: groups }, { name: H.quran, rows: quran }, { name: H.lessons, rows: lessons }, { name: H.staff, rows: staff }], getLang() === 'ar');
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  const a = document.createElement('a'); a.href = url; a.download = `backup-${S.inst.code || 'institution'}-${todayIso()}.xlsx`;
+  document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 4000);
+  return { students: students.length - 1, quran: quran.length - 1, lessons: lessons.length - 1, staff: staff.length - 1 };
+}
 function vSettings() {
   const mgr = isManager();
   return `${mgr ? `<form class="card form" data-form="inst"><h2 class="h2">${t('instSettings')}</h2>
@@ -766,7 +818,9 @@ function vSettings() {
    ${field(t('instName'), inp('name', S.inst.name, 'required maxlength="120"'))}
    ${field(t('workDays'), `<div class="daypick">${[6, 0, 1, 2, 3, 4, 5].map(d => `<label><input type="checkbox" name="wd" value="${d}" ${workDays().includes(d) ? 'checked' : ''}><span>${dayName(d, 'short')}</span></label>`).join('')}</div>`)}
    ${field(t('weekStart'), `<select name="weekStart">${[6, 0, 1].map(d => `<option value="${d}" ${weekStart() === d ? 'selected' : ''}>${dayName(d)}</option>`).join('')}</select>`)}
-   <div class="acts"><button class="btn primary">${ic('check', 18)} ${t('save')}</button></div></form>` : ''}
+   <div class="acts"><button class="btn primary">${ic('check', 18)} ${t('save')}</button></div></form>
+   <section class="card form"><h2 class="h2">${t('backupT')}</h2><p class="hint">${t('backupHint')}</p>
+   <div class="acts"><button class="btn primary" data-act="exportXlsx">${ic('copy', 18)} ${t('backupBtn')}</button></div></section>` : ''}
    <section class="card form"><h2 class="h2">${t('language')}</h2><div class="choices">${Object.entries(LANGS).map(([k, v]) => `<button class="choice ${getLang() === k ? 'on' : ''}" data-act="pickLang" data-v="${k}" lang="${k}"><b>${v.name}</b></button>`).join('')}</div></section>
    <form class="card form" data-form="pass"><h2 class="h2">${t('account')}</h2>${S.role === 'student' ? `<div class="kv"><span>${t('studentNo')}</span><b class="code" dir="ltr">${esc(S.students[0] ? S.students[0].regNo : '')}</b></div>` : S.role !== 'teacher' ? `<div class="kv"><span>${t('email')}</span><b dir="ltr">${esc(S.user.email)}</b></div>` : `<div class="kv"><span>${t('teacherCode')}</span><b class="code" dir="ltr">${esc(S.myTeacher ? S.myTeacher.code : '')}</b></div>`}
    ${field(t('newPassword'), inp('password', '', 'type="password" minlength="6" required autocomplete="new-password" dir="ltr"'))}
@@ -1014,6 +1068,7 @@ document.addEventListener('click', async e => {
       case 'smonthStep': { const [y, m] = S.smonth.split('-').map(Number), d = new Date(y, m - 1 + +v, 1); S.smonth = d.getFullYear() + '-' + pad(d.getMonth() + 1); render(); break; }
       case 'print': window.print(); break;
       case 'openSlot': S.open = v; render(); break;
+      case 'exportXlsx': { el.disabled = true; const o = el.innerHTML; el.textContent = t('backupWorking'); try { await exportXlsx(); toast(t('backupDone')); } catch (x) { console.error(x); toast(errMsg(x)); } el.disabled = false; el.innerHTML = o; break; }
       case 'closeSlot': S.open = null; render(); break;
       case 'quick': { const g = gById(S.gid), ses = sessionOf(g.id, S.day), old = ses && ses.marks && ses.marks[v];
         const m = { ...(old || {}), status: el.dataset.st }; if (m.status !== 'absent' && m.status !== 'excused') delete m.reason;
