@@ -142,7 +142,7 @@ function listenAdmin() {
 }
 
 /* ───────────── shared pieces ───────────── */
-const logo = (s = 40) => `<img class="logo" src="logo-192.png" alt="" width="${s}" height="${s}">`;
+const logo = (s = 40) => `<img class="logo" src="icon.svg" alt="" width="${s}" height="${s}">`;
 const field = (label, input, hint = '') => `<label class="fl"><span>${label}${hint ? ` <i>${hint}</i>` : ''}</span>${input}</label>`;
 const inp = (name, val = '', attrs = '') => `<input name="${name}" value="${esc(val)}" ${attrs}>`;
 const langBtn = () => `<button class="iconbtn" data-act="langSheet" aria-label="${t('language')}">${ic('globe')}<span>${LANGS[getLang()].name}</span></button>`;

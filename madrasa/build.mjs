@@ -7,8 +7,8 @@ fs.writeFileSync('public/app.css', fs.readFileSync('src/style.css', 'utf8') + fs
 fs.writeFileSync('public/index.html', fs.readFileSync('src/index.html', 'utf8').replaceAll('__V__', v));
 fs.writeFileSync('public/manifest.webmanifest', JSON.stringify({
   name: 'إدارة المراكز والمدارس · Centres & Schools Manager', short_name: 'المراكز والمدارس', start_url: './', display: 'standalone',
-  background_color: '#f4f6f4', theme_color: '#0b5d45', dir: 'auto',
-  icons: [{ src: 'logo-192.png', sizes: '192x192', type: 'image/png' }, { src: 'logo-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }],
+  background_color: '#f4f6f4', theme_color: '#0b3d2e', dir: 'auto',
+  icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png' }, { src: 'icon-mask-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }, { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml' }],
 }, null, 1));
 // Published copy for GitHub Pages (repo root /docs, served from this branch)
 fs.rmSync('../docs', { recursive: true, force: true });
