@@ -220,3 +220,10 @@
 .scard.done .shead:focus-visible{outline:2px solid var(--gold,#c9a54a);outline-offset:4px}
 .scard.done .det{margin-bottom:0}
 .edhint{color:#a8873a;font-weight:600;white-space:nowrap}
+
+/* connection status bar */
+#net{position:fixed;inset-inline:0;top:0;z-index:90;padding:calc(env(safe-area-inset-top) + 6px) 14px 6px;text-align:center;font-size:13px;font-weight:600;line-height:1.5;transform:translateY(-110%);transition:transform .25s}
+#net.off{transform:none;background:#7a3b12;color:#fff}
+#net.busy{transform:none;background:#a8873a;color:#fff}
+#net.ok{transform:none;background:#0b5d45;color:#fff}
+@media print{#net{display:none}}

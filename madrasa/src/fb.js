@@ -9,7 +9,8 @@ const cfg = EMU ? { apiKey: 'demo-key', authDomain: 'demo-halaqa.firebaseapp.com
 
 export const app = initializeApp(cfg);
 export const auth = getAuth(app);
-export const db = initializeFirestore(app, EMU ? {} : { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+// Data is also kept on the device, so the app opens and records without internet; writes are sent when the connection returns.
+export const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
 if (EMU) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
   connectFirestoreEmulator(db, '127.0.0.1', 8080);

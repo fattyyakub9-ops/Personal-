@@ -1,9 +1,9 @@
 import { t, setLang, getLang, savedLang, LANGS, locale } from './i18n.js';
-import { auth, db, createAccount } from './fb.js';
+import { auth, db, createAccount, EMU } from './fb.js';
 import { vLanding, initLanding, stopLanding, landingAct } from './landing.js';
 import { SUR, AY } from './quran.js';
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail, updatePassword } from 'firebase/auth';
-import { doc, getDoc, setDoc, updateDoc, collection, query, where, onSnapshot, writeBatch, deleteField } from 'firebase/firestore';
+import { waitForPendingWrites, doc, getDoc, setDoc as _setDoc, updateDoc as _updateDoc, collection, query, where, onSnapshot, writeBatch as _writeBatch, deleteField } from 'firebase/firestore';
 
 /* ───────────── helpers ───────────── */
 const $ = id => document.getElementById(id);
@@ -57,6 +57,37 @@ const S = {
 };
 const stop = () => { S.subs.forEach(u => { try { u(); } catch (e) {} }); S.subs = []; };
 let toastT;
+// ---- offline support ----
+// Firestore saves every write on the device at once and sends it when it can. Its promise only settles when the
+// server confirms, so without internet the screen would wait forever. W() lets the screen move on after a short
+// wait (or at once when offline) while the write keeps going in the background; a later failure is still shown.
+const NET = { pending: 0, sentT: 0 };
+function W(p) {
+  NET.pending++; netUI(); let detached = false;
+  const q = p.finally(() => { NET.pending--; if (!NET.pending && detached) { NET.sentT = Date.now(); setTimeout(netUI, 3200); } netUI(); });
+  q.catch(e => { if (detached) toast(errMsg(e)); });
+  if (!navigator.onLine) { detached = true; return Promise.resolve(); }
+  return Promise.race([q, new Promise(r => setTimeout(() => { detached = true; r(); }, 3500))]);
+}
+const setDoc = (...a) => W(_setDoc(...a));
+const updateDoc = (...a) => W(_updateDoc(...a));
+const writeBatch = d => { const b = _writeBatch(d), c = b.commit.bind(b); b.commit = () => W(c()); return b; };
+function netUI() {
+  let el = document.getElementById('net');
+  if (!el) { el = document.createElement('div'); el.id = 'net'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
+  const off = !navigator.onLine, n = NET.pending + (NET.old ? 1 : 0), sent = !off && !n && Date.now() - NET.sentT < 3000;
+  el.className = off ? 'off' : n ? 'busy' : sent ? 'ok' : '';
+  el.textContent = off ? (n ? t('netOffPending') : t('netOff')) : n ? t('netSending') : sent ? t('netSent') : '';
+}
+addEventListener('online', () => { netUI(); if (S.retryOnline && auth.currentUser) { S.retryOnline = false; S.err = ''; S.screen = 'loading'; render(); resolveRole(auth.currentUser).catch(e => { S.err = errMsg(e); S.screen = 'role'; }).finally(render); } });
+addEventListener('offline', netUI);
+// records saved on the device before the app was closed are not counted by W(); watch them here
+function trackQueued() {
+  let settled = false; const p = waitForPendingWrites(db); p.then(() => { settled = true; }, () => {});
+  setTimeout(() => { if (settled) return; NET.old = true; netUI(); p.then(() => { NET.old = false; NET.sentT = Date.now(); netUI(); setTimeout(netUI, 3200); }, () => { NET.old = false; netUI(); }); }, 400);
+}
+if ('serviceWorker' in navigator && (!EMU || /[?&]sw\b/.test(location.search))) navigator.serviceWorker.register('./sw.js').catch(() => {});
+
 const toast = m => { S.toast = m; renderToast(); clearTimeout(toastT); toastT = setTimeout(() => { S.toast = ''; renderToast(); }, 2600); };
 const isManager = () => S.role === 'director' || S.role === 'admin_staff';
 const instPath = p => `institutions/${S.instId}/${p}`;
@@ -78,7 +109,7 @@ onAuthStateChanged(auth, async user => {
   S.user = user; S.role = null; S.instId = null; S.inst = null; S.me = null; S.gid = null; S.sheet = null;
   if (!user) { if (S.screen === 'boot' || S.screen === 'main' || S.screen === 'admin' || S.screen === 'pending' || S.screen === 'loading') S.screen = S.err ? 'role' : 'landing'; render(); return; }
   S.screen = 'loading'; render();
-  try { await resolveRole(user); } catch (e) { console.error(e); S.err = errMsg(e); S.screen = 'role'; await signOut(auth); }
+  try { await resolveRole(user); } catch (e) { console.error(e); S.err = errMsg(e); S.screen = 'role'; if (/unavailable|offline|network/i.test((e && (e.code || e.message)) || '')) { S.err = t('errFirstOnline'); S.retryOnline = true; } else await signOut(auth); }
   render();
 });
 
@@ -113,7 +144,7 @@ async function enterInst(user, instId) {
   S.role = me.role === 'teacher' ? 'teacher' : me.role === 'student' ? 'student' : me.role === 'admin' ? 'admin_staff' : 'director';
   S.teacherId = me.teacherId || null; S.studentId = me.studentId || null; S.photos = {};
   S.tab = 'home'; S.day = todayIso(); S.screen = 'main';
-  listenInst();
+  listenInst(); trackQueued();
 }
 
 function listenInst() {
@@ -920,7 +951,7 @@ function render() {
   else { root.innerHTML = `<div class="base">${html}</div><div id="sheetwrap">${vSheet()}</div><div id="toast" role="status" aria-live="polite"></div>`; S.sheetKey = sheetOpen ? JSON.stringify(S.sheet) : null; const ns = document.querySelector('.sheet'); if (ns) ns.scrollTop = sheetScroll; }
   document.body.classList.toggle('locked', sheetOpen);
   if (keep != null && $('q')) { $('q').focus(); $('q').setSelectionRange(keep, keep); }
-  renderToast();
+  renderToast(); netUI();
   if (scr === 'landing') initLanding(); else stopLanding();
 }
 // refresh the "now" markers every minute (not while a form sheet is open)
