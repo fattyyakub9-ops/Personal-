@@ -1,6 +1,6 @@
 // Privacy policy page (Arabic, English, French). Plain, honest wording about what the platform does with data.
 // CONTACT_EMAIL: the platform's own address. While it is empty the page says the address will be added soon.
-export const CONTACT_EMAIL = '';
+export const CONTACT_EMAIL = 'managermadrasa@gmail.com';
 export const UPDATED = '2026-12-13';
 
 const P = {
