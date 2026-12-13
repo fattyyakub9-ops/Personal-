@@ -227,3 +227,19 @@
 #net.busy{transform:none;background:#a8873a;color:#fff}
 #net.ok{transform:none;background:#0b5d45;color:#fff}
 @media print{#net{display:none}}
+
+/* privacy page */
+.pvwrap{max-width:760px;margin:0 auto;padding:16px 16px 48px}
+.pvwrap .toprow{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.pvwrap .brandbig{margin:6px 0 14px}
+.privacy{line-height:1.85;font-size:15.5px}
+.privacy h1{font-size:26px;margin:0 0 4px}
+.privacy .pupd{color:var(--muted,#6b7a73);font-size:13px;margin:0 0 14px}
+.privacy .plead{background:#f3efe2;border-inline-start:4px solid #c9a54a;padding:12px 14px;border-radius:10px;margin:0 0 18px}
+.privacy section{padding:14px 0;border-top:1px solid #ece7d8}
+.privacy h2{display:flex;align-items:center;gap:10px;font-size:18px;margin:0 0 6px}
+.privacy h2 span{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#0b5d45;color:#fff;font-size:13px}
+.privacy ul{margin:0;padding-inline-start:20px}.privacy li{margin:4px 0}.privacy p{margin:0}
+.privacy .pmail{display:inline-block;margin-top:8px;font-weight:700;color:#0b5d45;font-size:17px}
+.agree{font-size:13px;color:var(--muted,#6b7a73);text-align:center;margin:4px 0 0}
+.agree .lnk{font-size:13px}

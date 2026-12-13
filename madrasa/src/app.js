@@ -3,6 +3,7 @@ import { auth, db, createAccount, EMU } from './fb.js';
 import { vLanding, initLanding, stopLanding, landingAct } from './landing.js';
 import { SUR, AY } from './quran.js';
 import { makeXlsx } from './xlsx.js';
+import { vPrivacy } from './privacy.js';
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail, updatePassword } from 'firebase/auth';
 import { getDocs, waitForPendingWrites, doc, getDoc, setDoc as _setDoc, updateDoc as _updateDoc, collection, query, where, onSnapshot, writeBatch as _writeBatch, deleteField } from 'firebase/firestore';
 
@@ -256,6 +257,7 @@ function vDirSignup() {
    ${field(t('phone'), inp('phone', '', 'type="tel" maxlength="30" dir="ltr" autocomplete="tel"'))}
    ${field(t('email'), inp('email', '', 'type="email" required autocomplete="email" dir="ltr"'))}
    ${field(t('password'), inp('password', '', 'type="password" required minlength="6" autocomplete="new-password" dir="ltr"'))}
+   <p class="agree">${t('agreeA')} <button type="button" class="lnk" data-act="go" data-v="privacy">${t('privacy')}</button></p>
    <button class="btn primary wide" ${S.busy ? 'disabled' : ''}>${t('signUp')}</button></form>
    <button class="btn ghost wide" data-act="go" data-v="dirLogin">${t('haveAccount')}</button></main>`;
 }
@@ -825,6 +827,7 @@ function vSettings() {
    <form class="card form" data-form="pass"><h2 class="h2">${t('account')}</h2>${S.role === 'student' ? `<div class="kv"><span>${t('studentNo')}</span><b class="code" dir="ltr">${esc(S.students[0] ? S.students[0].regNo : '')}</b></div>` : S.role !== 'teacher' ? `<div class="kv"><span>${t('email')}</span><b dir="ltr">${esc(S.user.email)}</b></div>` : `<div class="kv"><span>${t('teacherCode')}</span><b class="code" dir="ltr">${esc(S.myTeacher ? S.myTeacher.code : '')}</b></div>`}
    ${field(t('newPassword'), inp('password', '', 'type="password" minlength="6" required autocomplete="new-password" dir="ltr"'))}
    <div class="acts"><button class="btn">${ic('key', 18)} ${t('changePassword')}</button></div></form>
+   <button class="btn wide ghost" data-act="go" data-v="privacy">${t('privacy')}</button>
    <button class="btn wide danger" data-act="signOut">${ic('out', 18)} ${t('signOut')}</button>`;
 }
 
@@ -989,6 +992,7 @@ function render() {
   let html;
   if (scr === 'boot' || scr === 'loading') html = `<div class="splash">${logo(72)}<p>${t('loading')}</p></div>`;
   else if (scr === 'landing') html = vLanding(logo);
+  else if (scr === 'privacy') html = `<main class="pvwrap"><div class="toprow"><button class="iconbtn" data-act="privBack">${ic('back')}<span>${t('back')}</span></button>${langBtn()}</div><div class="brandbig sm">${logo(48)}</div><div class="card">${vPrivacy(getLang(), d => fmt(d, { day: 'numeric', month: 'long', year: 'numeric' }))}</div></main>`;
   else if (scr === 'lang') html = vLang();
   else if (scr === 'role') html = vRole();
   else if (scr === 'dirLogin') html = vDirLogin();
@@ -1023,7 +1027,8 @@ document.addEventListener('click', async e => {
     switch (a) {
       case 'pickLang': setLang(v); if (S.screen === 'lang') S.screen = 'landing'; if (S.sheet && S.sheet.k === 'lang') S.sheet = null; S.sheetKey = null; render(); break;
       case 'langSheet': openSheet({ k: 'lang' }); break;
-      case 'go': S.err = ''; S.screen = v; render(); scrollTo(0, 0); break;
+      case 'go': S.err = ''; if (v === 'privacy') S.privFrom = S.screen; S.screen = v; render(); scrollTo(0, 0); break;
+      case 'privBack': S.screen = S.privFrom || 'landing'; render(); scrollTo(0, 0); break;
       case 'ldScroll': case 'ldSlide': case 'ldPause': landingAct(a, v); break;
       case 'signOut': stop(); S.sheet = null; try { localStorage.removeItem('instId'); } catch (x) {} await signOut(auth); break;
       case 'tab': S.tab = v; S.gid = null; S.sheet = null; S.err = ''; render(); scrollTo(0, 0); break;

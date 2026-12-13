@@ -18,7 +18,7 @@ const LT = {
     p1t: 'بدل الأوراق المتفرقة', p1d: 'سجلّ واحد لكل طالب: حضوره وحفظه ودروسه ونتائجه.',
     p2t: 'بدل ساعات البحث', p2d: 'كم حضر الطالب؟ وأين وصل في حفظه؟ الجواب في ثوانٍ.',
     p3t: 'بدل التقارير اليدوية', p3d: 'تقارير أسبوعية وشهرية جاهزة للطباعة وPDF.',
-    featK: 'المميزات', featT: 'كل ما تحتاجه مؤسستك التعليمية', featS: 'أدوات صُمّمت لواقع الحلقات والفصول، لا قوالب عامة.',
+    featK: 'المميزات', privacy: 'سياسة الخصوصية', featT: 'كل ما تحتاجه مؤسستك التعليمية', featS: 'أدوات صُمّمت لواقع الحلقات والفصول، لا قوالب عامة.',
     f1t: 'إدارة الطلاب', f1d: 'ملف كامل لكل طالب: صورته، وصفّه، ووليّ أمره، وتاريخ التحاقه، وسجلّ نتائجه السنوية.',
     f2t: 'المعلمون والموظفون', f2d: 'حساب لكل معلم برمز خاص، وحضور الموظفين وانصرافهم مع حساب ساعات العمل.',
     f3t: 'متابعة الحفظ', f3d: 'الحفظ الجديد يكمل من حيث توقف الطالب، والمراجعة لمن ختم، ووقت تسميع لكل طالب.',
@@ -56,7 +56,7 @@ const LT = {
     p1t: 'Instead of scattered papers', p1d: 'One record per student: attendance, memorisation, lessons and results.',
     p2t: 'Instead of hours of searching', p2d: 'How often did a student attend? How far have they memorised? Answered in seconds.',
     p3t: 'Instead of hand-made reports', p3d: 'Weekly and monthly reports, ready to print or save as PDF.',
-    featK: 'Features', featT: 'Everything your institution needs', featS: 'Tools built for real Quran circles and classrooms, not a generic template.',
+    featK: 'Features', privacy: 'Privacy policy', featT: 'Everything your institution needs', featS: 'Tools built for real Quran circles and classrooms, not a generic template.',
     f1t: 'Student management', f1d: 'A full profile for every student: photo, grade, guardian, joining date and yearly results.',
     f2t: 'Teachers & staff', f2d: 'A personal sign-in code for every teacher, plus staff check-in, check-out and working hours.',
     f3t: 'Memorisation tracking', f3d: 'New memorisation continues where the student stopped, revision for those who finished, a time slot for each student.',
@@ -94,7 +94,7 @@ const LT = {
     p1t: 'Au lieu de feuilles éparses', p1d: 'Un dossier par élève : présences, mémorisation, leçons et résultats.',
     p2t: 'Au lieu d’heures de recherche', p2d: 'Combien de présences ? Où en est la mémorisation ? Réponse en quelques secondes.',
     p3t: 'Au lieu de rapports à la main', p3d: 'Rapports hebdomadaires et mensuels, à imprimer ou en PDF.',
-    featK: 'Fonctionnalités', featT: 'Tout ce dont votre établissement a besoin', featS: 'Des outils pensés pour les vrais groupes coraniques et les vraies classes.',
+    featK: 'Fonctionnalités', privacy: 'Confidentialité', featT: 'Tout ce dont votre établissement a besoin', featS: 'Des outils pensés pour les vrais groupes coraniques et les vraies classes.',
     f1t: 'Gestion des élèves', f1d: 'Un dossier complet : photo, classe, tuteur, date d’entrée et résultats annuels.',
     f2t: 'Enseignants et personnel', f2d: 'Un code de connexion par enseignant, et les arrivées et départs du personnel.',
     f3t: 'Suivi de la mémorisation', f3d: 'La mémorisation reprend là où l’élève s’est arrêté ; révision et horaire par élève.',
@@ -248,7 +248,7 @@ export function vLanding(logo) {
   <section class="ldsec final"><div class="ldwrap"><div class="finalbox reveal"><span class="kicker">${L('ctaK')}</span><h2>${L('ctaT')}</h2><p>${L('ctaP')}</p>
    <div class="ctas"><button class="ldbtn gold" data-act="go" data-v="dirSignup">${L('ctaStart')} ${I('arrow', 20)}</button><button class="ldbtn glass" data-act="go" data-v="role">${L('signIn')}</button></div></div></div></section>
   <footer class="ldfoot"><div class="ldwrap">${logo(34)}<div><b>${brandName()}</b><span>${L('foot')}</span></div>
-   <nav><button data-act="go" data-v="dirLogin">${L('signIn')}</button><button data-act="go" data-v="tLogin">${L('teacherIn')}</button><button data-act="go" data-v="sLogin">${L('studentIn')}</button></nav><small>© ${new Date().getFullYear()}</small></div></footer>
+   <nav><button data-act="go" data-v="dirLogin">${L('signIn')}</button><button data-act="go" data-v="tLogin">${L('teacherIn')}</button><button data-act="go" data-v="sLogin">${L('studentIn')}</button><button data-act="go" data-v="privacy">${L('privacy')}</button></nav><small>© ${new Date().getFullYear()}</small></div></footer>
   </div>`;
 }
 const brandName = () => ({ ar: 'إدارة المراكز والمدارس', en: 'Centres & Schools Manager', fr: 'Gestion des centres et écoles' })[getLang()] || 'Centres & Schools Manager';
