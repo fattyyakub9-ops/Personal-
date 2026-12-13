@@ -914,7 +914,7 @@ function vHalaqaDay(g) {
   const anySlot = st.some(s => sl[s.id]), today = S.day === todayIso(), nowIds = today && anySlot ? studentNow(g) || [] : [];
   const banner = gBanner(g);
   return banner + tallyCard(g, ses) + `<div class="cards">${st.map(s => { const m = marks[s.id], open = S.open === s.id, kind = (g.kinds || {})[s.id] || 'hifz', slot = (g.slots || {})[s.id];
-    let det = ''; if (m) { if (m.hifz && m.hifz.surah) det += `<span>${t('hifz')}: <b>${SUR[m.hifz.surah - 1]} ${esc(m.hifz.from)}–${esc(m.hifz.to)}</b></span>`; if (m.review) det += `<span>${t('review')}: <b>${esc(m.review)}</b></span>`; if (m.grade) det += `<span>${t('assessment')}: <b>${t(GR.find(x => x[0] === m.grade)?.[1] || '')}</b></span>`; if (m.reason) det += `<span>${t('reason')}: <b>${esc(m.reason)}</b></span>`; }
+    let det = ''; if (m) { if (m.hifz && m.hifz.surah) det += `<span>${t('hifz')}: <b>${SUR[m.hifz.surah - 1]} ${esc(m.hifz.from)}–${esc(m.hifz.to)}</b></span>`; if (m.review) det += `<span>${t('review')}: <b>${esc(m.review)}</b></span>`; if (m.grade) det += `<span>${t('assessment')}: <b>${t(GR.find(x => x[0] === m.grade)?.[1] || '')}</b></span>`; if (m.reason) det += `<span>${t(m.status === 'late' ? 'reasonLate' : m.status === 'excused' ? 'excuse' : 'reason')}: <b>${esc(m.reason)}</b></span>`; }
     const isNow = nowIds.includes(s.id);
     return `<article class="scard ${m ? m.status : ''} ${isNow ? 'now' : ''} ${m && !open ? 'done' : ''}" ${isNow ? 'id="nowcard"' : ''}><div class="shead" ${m && !open ? `data-act="openSlot" data-v="${s.id}" role="button" tabindex="0" title="${t('tapEdit')}"` : ''}>${anySlot ? `<div class="tchip ${slot ? '' : 'none'}">${slot ? fmtTime(slot) : '—'}</div>` : avatar(s)}<div class="grow"><b>${esc(s.name)} ${isNow ? nowPill() : ''}</b><span class="meta">${t(kind === 'mur' ? 'kindMur' : 'kindHifz')}${m && !open ? ` · <span class="edhint">✎ ${t('tapEdit')}</span>` : ''}</span></div>${m ? pill(t(m.status), m.status) : pill(t('notRecorded'), 'none')}</div>
     ${det ? `<div class="det">${det}</div>` : ''}
@@ -924,14 +924,18 @@ function slotForm(g, s, m, kind) {
   m = m || { status: 'present' };
   const h = m.hifz || {}, sug = !m.hifz && kind !== 'mur' ? lastHifz(g, s.id) : null;
   const sh = sug ? { surah: sug.surah, from: Math.min(+sug.to + 1, AY[sug.surah - 1] || 999), to: '' } : h;
-  return `<form class="slotf" data-form="slot" data-id="${s.id}">
+  // the form shows only what fits the chosen status: present → lesson, revision, assessment; late → reason for lateness;
+  // excused → the excuse; absent → nothing. Switching status just shows or hides parts (see the change listener).
+  return `<form class="slotf" data-form="slot" data-id="${s.id}" data-st="${m.status}">
    <div class="seg four">${['present', 'late', 'absent', 'excused'].map(k => `<label><input type="radio" name="status" value="${k}" ${m.status === k ? 'checked' : ''}><span>${t(k)}</span></label>`).join('')}</div>
-   ${field(t('reason'), inp('reason', m.reason, `maxlength="120" placeholder="${t('reasonEx')}"`), t('optional'))}
+   <div class="only-late">${field(t('reasonLate'), inp('reasonLate', m.status === 'late' ? m.reason : '', `maxlength="120" placeholder="${t('reasonLateEx')}"`), t('optional'))}</div>
+   <div class="only-excused">${field(t('excuse'), inp('reasonExc', m.status === 'excused' ? m.reason : '', `maxlength="120" placeholder="${t('reasonEx')}"`), t('optional'))}</div>
+   <div class="only-present">
    ${kind !== 'mur' ? `<fieldset><legend>${t('hifz')}${sug ? ` <i>${t('continueFrom')}</i>` : ''}</legend><select name="surah" aria-label="${t('surah')}"><option value="">${t('surah')}</option>${SUR.map((n, i) => `<option value="${i + 1}" ${+sh.surah === i + 1 ? 'selected' : ''}>${i + 1}. ${n}</option>`).join('')}</select>
    <div class="two">${inp('from', sh.from, `type="number" min="1" inputmode="numeric" placeholder="${t('fromAyah')}" aria-label="${t('fromAyah')}"`)}${inp('to', sh.to, `type="number" min="1" inputmode="numeric" placeholder="${t('toAyah')}" aria-label="${t('toAyah')}"`)}</div></fieldset>` : ''}
    ${field(t('review'), inp('review', m.review, `maxlength="80" placeholder="${t('reviewEx')}"`), t('optional'))}
    ${field(t('assessment'), `<div class="seg four">${GR.map(([v, k]) => `<label><input type="radio" name="grade" value="${v}" ${m.grade === v ? 'checked' : ''}><span>${t(k)}</span></label>`).join('')}</div>`)}
-   ${field(t('note'), inp('note', m.note, 'maxlength="200"'), t('optional'))}
+   </div>
    <div class="acts"><button class="btn primary">${ic('check', 18)} ${t('save')}</button><button type="button" class="btn" data-act="closeSlot">${t('cancel')}</button></div></form>`;
 }
 // share of recorded days the student came (present or late); '—' when nothing is recorded
@@ -1089,6 +1093,7 @@ document.addEventListener('input', e => {
   if (e.target.id === 'sq') { const q = e.target.value.trim().toLowerCase(); document.querySelectorAll('.pick').forEach(p => { p.hidden = q && !p.dataset.name.includes(q); }); }
 });
 document.addEventListener('change', e => {
+  if (e.target.name === 'status' && e.target.form && e.target.form.classList.contains('slotf')) e.target.form.dataset.st = e.target.value;
   if (e.target.id === 'sday' && e.target.value) { S.sday = e.target.value; render(); }
   if (e.target.dataset.tin != null) setStaffTime(e.target.dataset.tin, 'time', e.target.value).catch(fail);
   if (e.target.dataset.tout != null) setStaffTime(e.target.dataset.tout, 'out', e.target.value).catch(fail);
@@ -1132,11 +1137,13 @@ document.addEventListener('submit', async e => {
     else if (k === 'pass') { await updatePassword(auth.currentUser, v.password); f.reset(); toast(t('passChanged')); }
     else if (k === 'slot') {
       const g = gById(S.gid), m = { status: v.status || 'present' };
-      if (v.reason && v.reason.trim() && (m.status === 'absent' || m.status === 'excused' || m.status === 'late')) m.reason = v.reason.trim();
+      const why = m.status === 'late' ? v.reasonLate : m.status === 'excused' ? v.reasonExc : '';
+      if (why && why.trim()) m.reason = why.trim();
+      if (m.status === 'present') {
       if (v.surah) { const su = +v.surah, mx = AY[su - 1]; m.hifz = { surah: su, from: Math.min(Math.max(+v.from || 1, 1), mx), to: Math.min(Math.max(+v.to || +v.from || 1, 1), mx) }; }
       if (v.review && v.review.trim()) m.review = v.review.trim();
       if (v.grade) m.grade = v.grade;
-      if (v.note && v.note.trim()) m.note = v.note.trim();
+      }
       const p = markPatch(f.dataset.id, m); await writeSession(g, p.patch, p.fields); S.open = null; toast(t('saved'));
     }
     else if (k === 'lesson') {

@@ -243,3 +243,8 @@
 .privacy .pmail{display:inline-block;margin-top:8px;font-weight:700;color:#0b5d45;font-size:17px}
 .agree{font-size:13px;color:var(--muted,#6b7a73);text-align:center;margin:4px 0 0}
 .agree .lnk{font-size:13px}
+
+/* record form: show only the part that fits the chosen status */
+.slotf .only-present,.slotf .only-late,.slotf .only-excused{display:none}
+.slotf[data-st=late] .only-late,.slotf[data-st=excused] .only-excused{display:block}
+.slotf[data-st=present] .only-present{display:grid;gap:12px}

@@ -538,6 +538,11 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
 .privacy .pmail{display:inline-block;margin-top:8px;font-weight:700;color:#0b5d45;font-size:17px}
 .agree{font-size:13px;color:var(--muted,#6b7a73);text-align:center;margin:4px 0 0}
 .agree .lnk{font-size:13px}
+
+/* record form: show only the part that fits the chosen status */
+.slotf .only-present,.slotf .only-late,.slotf .only-excused{display:none}
+.slotf[data-st=late] .only-late,.slotf[data-st=excused] .only-excused{display:block}
+.slotf[data-st=present] .only-present{display:grid;gap:12px}
 /* ───────────── public homepage ───────────── */
 .ld{--night:#05211a;--night2:#0b3d2e;--goldl:#e7c46e;--cream:#f8f6f0;--ldcard:#fff;--ldink:#10231c;--ldmute:#55685f;--ldline:#e5e2d8;
   background:var(--cream);color:var(--ldink);overflow-x:clip}
