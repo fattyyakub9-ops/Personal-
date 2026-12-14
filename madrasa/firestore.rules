@@ -1,0 +1,120 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function isAdmin() { return signedIn() && exists(/databases/$(db)/documents/admins/$(uid())); }
+    function memPath(i) { return /databases/$(db)/documents/institutions/$(i)/members/$(uid()); }
+    function mem(i) { return get(memPath(i)).data; }
+    function inst(i) { return get(/databases/$(db)/documents/institutions/$(i)).data; }
+    // a member whose account is on, whatever the institution's subscription
+    function isMember0(i) { return signedIn() && exists(memPath(i)) && mem(i).active == true; }
+    // ...and whose institution is not suspended by the platform owner
+    function isMember(i) { return isMember0(i) && inst(i).get('status', 'active') != 'suspended'; }
+    function isManager(i) { return isMember(i) && mem(i).role in ['director', 'admin']; }
+    function isDirector(i) { return isMember(i) && mem(i).role == 'director'; }
+    function isTeacher(i) { return isMember(i) && mem(i).role == 'teacher'; }
+    function isStudent(i) { return isMember(i) && mem(i).role == 'student'; }
+    function myTid(i) { return mem(i).teacherId; }
+    function mySid(i) { return mem(i).studentId; }
+
+    // Platform owners: created by hand in the Firebase console only.
+    match /admins/{u} {
+      allow get: if signedIn() && uid() == u;
+      allow list, write: if false;
+    }
+
+    // A director asks for a new institution; the platform owner approves it.
+    match /applications/{u} {
+      allow get: if signedIn() && (uid() == u || isAdmin());
+      allow list: if isAdmin();
+      allow create: if signedIn() && uid() == u
+        && request.resource.data.status == 'pending'
+        && !('instId' in request.resource.data)
+        && request.resource.data.instName is string && request.resource.data.instName.size() > 1 && request.resource.data.instName.size() <= 120
+        && request.resource.data.type in ['quran', 'school'];
+      allow update: if isAdmin()
+        || (signedIn() && uid() == u && resource.data.status == 'pending'
+            && request.resource.data.status == 'pending' && !('instId' in request.resource.data));
+      allow delete: if isAdmin();
+    }
+
+    // Institution code -> id, read one at a time for teacher sign-in.
+    match /codes/{code} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isAdmin();
+    }
+
+    // "INSTCODE_TEACHERCODE" / "INSTCODE_STUDENTNO" -> sign-in e-mail of that account.
+    match /logins/{key} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isManager(request.resource.data.instId)
+        && key.split('_')[0] == inst(request.resource.data.instId).code;
+      allow delete: if isManager(resource.data.instId);
+    }
+
+    match /institutions/{i} {
+      // members may read it even when suspended, so the app can tell them why
+      allow get: if isMember0(i) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin();
+      allow update: if isAdmin()
+        || (isDirector(i) && request.resource.data.code == resource.data.code
+            && request.resource.data.status == resource.data.status);
+      allow delete: if false;
+
+      match /members/{m} {
+        allow get: if signedIn() && (uid() == m || isManager(i) || isAdmin());
+        allow list: if isManager(i) || isAdmin();
+        allow create, update: if isAdmin()
+          || (isDirector(i) && request.resource.data.role in ['teacher', 'admin', 'student'] && m != uid())
+          || (isManager(i) && request.resource.data.role in ['teacher', 'student'] && (resource == null || resource.data.role in ['teacher', 'student']));
+        allow delete: if isAdmin()
+          || (isDirector(i) && resource.data.role != 'director')
+          || (isManager(i) && resource.data.role in ['teacher', 'student']);
+      }
+      match /teachers/{t} {
+        allow read: if isManager(i) || (isTeacher(i) && myTid(i) == t);
+        allow write: if isManager(i);
+      }
+      match /students/{s} {
+        allow read: if isManager(i) || (isTeacher(i) && myTid(i) in resource.data.teacherIds);
+        // a student sees only their own record
+        allow get: if isStudent(i) && mySid(i) == s;
+        allow write: if isManager(i);
+      }
+      // Student photos, kept apart so student lists stay light.
+      match /photos/{s} {
+        allow get: if isManager(i) || (isStudent(i) && mySid(i) == s)
+          || (isTeacher(i) && myTid(i) in get(/databases/$(db)/documents/institutions/$(i)/students/$(s)).data.teacherIds);
+        allow list: if isManager(i);
+        allow write: if isManager(i) && (request.resource == null || (request.resource.data.data is string && request.resource.data.data.size() < 300000));
+      }
+      match /groups/{g} {
+        allow read: if isManager(i) || (isTeacher(i) && resource.data.teacherId == myTid(i))
+          || (isStudent(i) && mySid(i) in resource.data.studentIds);
+        allow write: if isManager(i);
+      }
+      // Staff and their daily attendance: managers only.
+      match /staff/{x} {
+        allow read, write: if isManager(i);
+      }
+      match /staffAtt/{d} {
+        allow read, write: if isManager(i);
+      }
+      match /sessions/{s} {
+        allow read: if isManager(i) || (isTeacher(i) && resource.data.teacherId == myTid(i));
+        allow create: if isManager(i)
+          || (isTeacher(i) && request.resource.data.teacherId == myTid(i)
+              && get(/databases/$(db)/documents/institutions/$(i)/groups/$(request.resource.data.groupId)).data.teacherId == myTid(i));
+        allow update: if isManager(i)
+          || (isTeacher(i) && resource.data.teacherId == myTid(i) && request.resource.data.teacherId == myTid(i)
+              && request.resource.data.groupId == resource.data.groupId
+              && get(/databases/$(db)/documents/institutions/$(i)/groups/$(request.resource.data.groupId)).data.teacherId == myTid(i));
+        allow delete: if isManager(i);
+      }
+    }
+  }
+}
