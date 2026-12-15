@@ -543,6 +543,24 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
 .slotf .only-present,.slotf .only-late,.slotf .only-excused{display:none}
 .slotf[data-st=late] .only-late,.slotf[data-st=excused] .only-excused{display:block}
 .slotf[data-st=present] .only-present,.slotf[data-st=late] .only-present{display:grid;gap:12px}
+/* import students */
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn.block{width:100%;justify-content:center}
+.filebtn{cursor:pointer;margin-top:6px}
+.impsteps{margin:4px 0 10px;padding-inline-start:22px;display:grid;gap:10px;line-height:1.7}
+.impsteps .btn{margin-inline-start:6px;vertical-align:middle}
+.impstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.impstats div{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:10px;text-align:center}
+.impstats b{display:block;font-size:24px;color:var(--em,#0b5d45)}
+.impstats div:nth-child(2) b{color:#a16207}.impstats div:nth-child(3) b{color:#b91c1c}
+.impstats span{font-size:12.5px;color:var(--mute)}
+.imptbl{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:12px;margin:10px 0}
+.imptbl .dtable td,.imptbl .dtable th{padding:7px 10px;font-size:13.5px}
+.imptbl .dtable tbody tr{cursor:default}
+.impdet{margin:8px 0;font-size:14px}.impdet summary{cursor:pointer;font-weight:700}.impdet p{color:var(--mute);line-height:1.8;margin:6px 0}
+.impdone{background:#e7f5ee;color:#0b5d45;border-radius:14px;padding:16px;font-weight:800;font-size:17px;text-align:center;margin:10px 0}
+.form .err{background:#fde8e8;color:#991b1b;border-radius:12px;padding:10px 12px;margin:8px 0}
+.imptbl td[dir=ltr]{white-space:nowrap}
 /* ───────────── public homepage ───────────── */
 .ld{--night:#05211a;--night2:#0b3d2e;--goldl:#e7c46e;--cream:#f8f6f0;--ldcard:#fff;--ldink:#10231c;--ldmute:#55685f;--ldline:#e5e2d8;
   background:var(--cream);color:var(--ldink);overflow-x:clip}

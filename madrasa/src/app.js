@@ -2,7 +2,7 @@ import { t, setLang, getLang, savedLang, LANGS, locale } from './i18n.js';
 import { auth, db, createAccount, EMU } from './fb.js';
 import { vLanding, initLanding, stopLanding, landingAct } from './landing.js';
 import { SUR, AY } from './quran.js';
-import { makeXlsx } from './xlsx.js';
+import { makeXlsx, readXlsx, readCsv } from './xlsx.js';
 import { vPrivacy } from './privacy.js';
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail, updatePassword } from 'firebase/auth';
 import { getDocs, waitForPendingWrites, doc, getDoc, setDoc as _setDoc, updateDoc as _updateDoc, collection, query, where, onSnapshot, writeBatch as _writeBatch, deleteField } from 'firebase/firestore';
@@ -47,6 +47,7 @@ const I = {
   out: '<path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3M10 16l-4-4 4-4M6 12h10"/>', dots: '<circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/>',
   copy: '<rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a1 1 0 011-1h9"/>', key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2 2"/>',
   cal: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>', shield: '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/>',
+  dl: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', up: '<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>',
 };
 const ic = (n, s = 20) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
 
@@ -442,7 +443,7 @@ function vStudents() {
   const L = S.students.filter(s => S.fstatus === 'all' || (s.status || 'active') === S.fstatus).filter(s => !S.flevel || (s.level || '') === S.flevel)
     .filter(s => !q || String(s.name).toLowerCase().includes(q) || String(s.regNo || '').toLowerCase().includes(q))
     .sort((a, b) => String(a.name).localeCompare(String(b.name), locale()));
-  return `<div class="sec"><h2 class="h2">${t('students')} <small>${activeStudents().length}</small></h2><button class="btn primary" data-act="studentForm">${ic('plus', 18)} ${t('addStudent')}</button></div>
+  return `<div class="sec"><h2 class="h2">${t('students')} <small>${activeStudents().length}</small></h2><div class="btnrow"><button class="btn" data-act="importForm">${ic('up', 18)} ${t('impBtn')}</button><button class="btn primary" data-act="studentForm">${ic('plus', 18)} ${t('addStudent')}</button></div></div>
   <div class="searchbox">${ic('search', 18)}<input id="q" value="${esc(S.q)}" placeholder="${t('searchStudents')}" aria-label="${t('search')}"></div>
   <div class="chips">${[['active', 'stActive'], ['inactive', 'stInactive'], ['left', 'stLeft'], ['all', 'all']].map(([v, k]) => `<button class="${S.fstatus === v ? 'on' : ''}" data-act="fstatus" data-v="${v}">${t(k)}</button>`).join('')}</div>
   ${lv.length ? `<div class="chips"><button class="${S.flevel ? '' : 'on'}" data-act="flevel" data-v="">${t('allLevels')}</button>${lv.map(x => `<button class="${S.flevel === x ? 'on' : ''}" data-act="flevel" data-v="${esc(x)}">${esc(x)} <small>${S.students.filter(s => s.level === x && (s.status || 'active') === 'active').length}</small></button>`).join('')}</div>` : ''}
@@ -516,6 +517,121 @@ async function saveStudent(f, id) {
   }
   await b.commit();
   S.sheet = null; toast(t('saved'));
+}
+
+
+/* ───────────── director: import students from Excel / CSV ───────────── */
+const IMP_COLS = ['name', 'level', 'birthDate', 'joinDate', 'guardianName', 'guardianPhone', 'phone', 'address'];
+const IMP_LABEL = { name: 'fullName', level: 'level', birthDate: 'birthDate', joinDate: 'joinDate', guardianName: 'guardianName', guardianPhone: 'guardianPhone', phone: 'phone', address: 'address' };
+// header words (any language) that identify each column
+const IMP_KEYS = {
+  name: ['الاسم', 'اسم الطالب', 'name', 'full name', 'student', 'nom', 'élève', 'eleve'],
+  level: ['الصف', 'الفصل', 'المستوى', 'grade', 'class', 'level', 'classe', 'niveau'],
+  birthDate: ['الميلاد', 'birth', 'naissance', 'dob'],
+  joinDate: ['الالتحاق', 'join', 'admission', 'inscription', 'entrée', 'entree'],
+  guardianName: ['ولي', 'guardian', 'parent', 'tuteur'],
+  guardianPhone: ['هاتف ولي', 'جوال ولي', 'guardian phone', 'parent phone', 'téléphone du', 'telephone du'],
+  phone: ['هاتف', 'جوال', 'phone', 'mobile', 'téléphone', 'telephone', 'tel'],
+  address: ['العنوان', 'address', 'adresse'],
+};
+const normName = x => String(x || '').replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim().toLowerCase();
+function impDate(v) {
+  if (v === '' || v == null) return '';
+  if (typeof v === 'number' && v > 1000 && v < 80000) { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 864e5); return d.toISOString().slice(0, 10); }
+  const s = String(v).trim().replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c));
+  let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/); // day/month/year, as used in The Gambia and the Arab world
+  if (m && +m[2] <= 12 && +m[1] <= 31) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  if (/^\d{4}$/.test(s)) return s + '-01-01';
+  return '';
+}
+const impText = v => (typeof v === 'number' ? (Number.isInteger(v) ? String(v) : String(v)) : String(v ?? '')).trim();
+function impMap(head) {
+  // returns column index for each field, guessing from the header row; null if the header is not recognised
+  const h = head.map(x => normName(x)), map = {}, used = new Set();
+  const order = ['guardianPhone', 'guardianName', 'birthDate', 'joinDate', 'level', 'address', 'phone', 'name'];
+  for (const f of order) {
+    const i = h.findIndex((x, i) => !used.has(i) && x && IMP_KEYS[f].some(k => x.includes(normName(k))));
+    if (i >= 0) { map[f] = i; used.add(i); }
+  }
+  return map.name != null ? map : null;
+}
+async function loadImport(file) {
+  S.imp = { file: file.name, busy: false };
+  try {
+    const raw = /\.csv$|\.txt$/i.test(file.name) ? readCsv(await file.text()) : readXlsx(await file.arrayBuffer());
+    const rows = raw.filter(r => r.some(x => impText(x)));
+    if (!rows.length) throw new Error('empty');
+    let map = impMap(rows[0]), body = rows.slice(1);
+    if (!map) { map = Object.fromEntries(IMP_COLS.map((f, i) => [f, i])); body = rows; } // no header: use the template order
+    const have = new Set(S.students.map(s => normName(s.name) + '|' + normName(s.level))), seen = new Set();
+    const ok = [], dup = [], bad = [];
+    body.forEach((r, i) => {
+      const g = f => map[f] == null ? '' : r[map[f]];
+      const o = { line: i + (map === null ? 1 : 2), name: impText(g('name')).slice(0, 100), level: impText(g('level')).slice(0, 40), birthDate: impDate(g('birthDate')), joinDate: impDate(g('joinDate')),
+        guardianName: impText(g('guardianName')).slice(0, 100), guardianPhone: impText(g('guardianPhone')).slice(0, 30), phone: impText(g('phone')).slice(0, 30), address: impText(g('address')).slice(0, 200) };
+      if (!o.name) { if (Object.values(o).some((v, k) => k > 0 && v)) bad.push(o); return; }
+      const key = normName(o.name) + '|' + normName(o.level);
+      if (have.has(key) || seen.has(key)) { dup.push(o); return; }
+      seen.add(key); ok.push(o);
+    });
+    // match grade spelling to an existing grade (e.g. extra spaces)
+    const L = levels(); ok.forEach(o => { const m = L.find(x => normName(x) === normName(o.level)); if (m) o.level = m; });
+    Object.assign(S.imp, { ok, dup, bad, cols: Object.keys(map) });
+  } catch (x) { console.error(x); S.imp.err = true; }
+  render();
+}
+function impTemplate() {
+  const head = IMP_COLS.map(f => t(IMP_LABEL[f]));
+  const ex = getLang() === 'ar' ? [['أحمد محمد جالو', 'الصف الأول', '2016-03-12', '2024-09-05', 'محمد جالو', '+220 700 0001', '', 'سرّكندا'], ['عائشة لامين سيسي', 'الصف الثاني', '2015-07-01', '2023-09-04', 'لامين سيسي', '+220 700 0002', '', 'بكاو']]
+    : [['Ahmad Muhammad Jallow', 'Grade 1', '2016-03-12', '2024-09-05', 'Muhammad Jallow', '+220 700 0001', '', 'Serrekunda'], ['Aisha Lamin Ceesay', 'Grade 2', '2015-07-01', '2023-09-04', 'Lamin Ceesay', '+220 700 0002', '', 'Bakau']];
+  const bytes = makeXlsx([{ name: t('students'), rows: [head, ...ex] }], getLang() === 'ar');
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  const a = document.createElement('a'); a.href = url; a.download = 'students-template.xlsx'; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 4000);
+}
+function sheetImport() {
+  const m = S.imp;
+  const steps = `<ol class="impsteps"><li>${t('impS1')} <button type="button" class="btn sm" data-act="impTemplate">${ic('dl', 16)} ${t('impTpl')}</button></li><li>${t('impS2')}</li><li>${t('impS3')}</li></ol>
+   <p class="hint">${t('impLevelHint')}</p>`;
+  const pick = `<label class="btn primary block filebtn">${ic('up', 18)} ${t('impPick')}<input type="file" id="impFile" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden></label>`;
+  if (!m) return `<div class="form"><h2 class="h2">${t('impTitle')}</h2>${steps}${pick}</div>`;
+  if (m.err) return `<div class="form"><h2 class="h2">${t('impTitle')}</h2><div class="msg bad">${t('impBadFile')}</div>${steps}${pick}</div>`;
+  if (m.done) return `<div class="form"><h2 class="h2">${t('impTitle')}</h2><div class="impdone">✓ ${t('impDone', { n: m.done })}</div>${m.levels.length ? `<p class="hint">${t('impDoneLv')}</p><div class="tags">${m.levels.map(([l, n]) => `<span class="pill">${esc(l)} · ${n}</span>`).join('')}</div>` : ''}<button class="btn primary block" data-act="closeSheet">${t('close')}</button></div>`;
+  const byLv = {}; m.ok.forEach(o => { const k = o.level || t('noLevel'); byLv[k] = (byLv[k] || 0) + 1; });
+  const known = new Set(levels());
+  const newLv = Object.keys(byLv).filter(l => l !== t('noLevel') && !known.has(l));
+  const show = m.ok.slice(0, 50);
+  return `<div class="form"><h2 class="h2">${t('impTitle')}</h2>
+   <div class="kv"><span>${t('impFile')}</span><b dir="auto">${esc(m.file)}</b></div>
+   <div class="impstats"><div><b>${m.ok.length}</b><span>${t('impNew')}</span></div><div><b>${m.dup.length}</b><span>${t('impDup')}</span></div><div><b>${m.bad.length}</b><span>${t('impBad')}</span></div></div>
+   ${Object.keys(byLv).length ? `<h3 class="h3">${t('impByLevel')}</h3><div class="tags">${Object.entries(byLv).map(([l, n]) => `<span class="pill">${esc(l)} · ${n}</span>`).join('')}</div>` : ''}
+   ${newLv.length ? `<p class="hint">${t('impNewLv', { list: newLv.map(esc).join('، ') })}</p>` : ''}
+   ${m.ok.length ? `<div class="imptbl"><table class="dtable"><thead><tr><th>#</th><th>${t('fullName')}</th><th>${t('level')}</th><th>${t('birthDate')}</th><th>${t('guardianPhone')}</th></tr></thead><tbody>${show.map((o, i) => `<tr><td>${i + 1}</td><td>${esc(o.name)}</td><td>${esc(o.level)}</td><td dir="ltr">${esc(o.birthDate)}</td><td dir="ltr">${esc(o.guardianPhone)}</td></tr>`).join('')}</tbody></table>${m.ok.length > show.length ? `<p class="hint">${t('impMore', { n: m.ok.length - show.length })}</p>` : ''}</div>` : ''}
+   ${m.dup.length ? `<details class="impdet"><summary>${t('impDupList')} (${m.dup.length})</summary><p>${m.dup.map(o => esc(o.name) + (o.level ? ` (${esc(o.level)})` : '')).join('، ')}</p></details>` : ''}
+   ${m.bad.length ? `<details class="impdet"><summary>${t('impBadList')} (${m.bad.length})</summary><p>${m.bad.map(o => t('impLine', { n: o.line })).join('، ')}</p></details>` : ''}
+   <div class="btnrow"><button class="btn" data-act="impReset">${t('impOther')}</button>${m.ok.length ? `<button class="btn primary grow" data-act="impGo" ${m.busy ? 'disabled' : ''}>${m.busy ? t('impWorking', { n: m.prog || 0, all: m.ok.length }) : t('impGo', { n: m.ok.length })}</button>` : ''}</div></div>`;
+}
+async function runImport() {
+  const m = S.imp; if (!m || !m.ok.length || m.busy) return;
+  m.busy = true; m.prog = 0; render();
+  const today = todayIso(), y = today.slice(0, 4);
+  let seq = Math.max(0, ...S.students.filter(s => String(s.regNo || '').startsWith(y + '-')).map(s => +String(s.regNo).split('-')[1] || 0));
+  const classes = S.groups.filter(g => g.kind === 'class'), add = {}; // groupId -> new student ids
+  const rows = m.ok.map(o => {
+    const ref = doc(collection(db, instPath('students'))), gids = o.level ? classes.filter(g => (g.grade || '').trim() === o.level).map(g => g.id) : [];
+    gids.forEach(g => (add[g] = add[g] || []).push(ref.id));
+    return { ref, data: { name: o.name, level: o.level, birthDate: o.birthDate, joinDate: o.joinDate || today, regDate: today, guardianName: o.guardianName, guardianPhone: o.guardianPhone, phone: o.phone, address: o.address, notes: '', history: [],
+      groupIds: gids, teacherIds: uniq(gids.map(gById).filter(Boolean).map(g => g.teacherId).filter(Boolean)), regNo: y + '-' + String(++seq).padStart(4, '0'), status: 'active', createdAt: new Date().toISOString() } };
+  });
+  for (let i = 0; i < rows.length; i += 400) {
+    const b = writeBatch(db); rows.slice(i, i + 400).forEach(r => b.set(r.ref, r.data)); await b.commit();
+    m.prog = Math.min(rows.length, i + 400); render();
+  }
+  const gs = Object.keys(add);
+  if (gs.length) { const b = writeBatch(db); gs.forEach(g => { const x = gById(g); b.update(doc(db, instPath('groups/' + g)), { studentIds: uniq([...(x.studentIds || []), ...add[g]]) }); }); await b.commit(); }
+  const lv = {}; m.ok.forEach(o => { if (o.level) lv[o.level] = (lv[o.level] || 0) + 1; });
+  S.imp = { done: rows.length, levels: Object.entries(lv) }; render();
 }
 
 /* ───────────── director: teachers ───────────── */
@@ -982,6 +1098,7 @@ function vSheet() {
   if (s.k === 'studentForm') body = sheetStudentForm(s.id);
   else if (s.k === 'studentView') body = sheetStudentView(s.id);
   else if (s.k === 'teacherForm') body = sheetTeacherForm(s.id);
+  else if (s.k === 'import') body = sheetImport();
   else if (s.k === 'cred') body = sheetCred(s.c);
   else if (s.k === 'instView') body = sheetInstView(s.id);
   else if (s.k === 'groupForm') body = sheetGroupForm(s.id, s.kind);
@@ -1049,6 +1166,10 @@ document.addEventListener('click', async e => {
       case 'fstatus': S.fstatus = v; render(); break;
       case 'flevel': S.flevel = v; render(); break;
       case 'studentForm': openSheet({ k: 'studentForm', id: v || null }); break;
+      case 'importForm': S.imp = null; openSheet({ k: 'import' }); break;
+      case 'impTemplate': impTemplate(); break;
+      case 'impReset': S.imp = null; render(); break;
+      case 'impGo': { el.disabled = true; try { await runImport(); } catch (x) { console.error(x); S.imp.busy = false; toast(t('impFail')); render(); } break; }
       case 'studentView': openSheet({ k: 'studentView', id: v }); break;
       case 'teacherForm': openSheet({ k: 'teacherForm', id: v || null }); break;
       case 'groupForm': openSheet({ k: 'groupForm', id: v || null, kind: el.dataset.kind }); break;
@@ -1097,6 +1218,7 @@ document.addEventListener('change', e => {
   if (e.target.id === 'sday' && e.target.value) { S.sday = e.target.value; render(); }
   if (e.target.dataset.tin != null) setStaffTime(e.target.dataset.tin, 'time', e.target.value).catch(fail);
   if (e.target.dataset.tout != null) setStaffTime(e.target.dataset.tout, 'out', e.target.value).catch(fail);
+  if (e.target.id === 'impFile' && e.target.files[0]) loadImport(e.target.files[0]);
   if (e.target.id === 'phFile' && e.target.files[0]) {
     const f = e.target.form;
     readPhoto(e.target.files[0]).then(url => { f.photo.value = url; const im = $('phPrev'); im.removeAttribute('data-photo'); im.src = url; im.hidden = false; }).catch(() => toast(t('photoErr')));

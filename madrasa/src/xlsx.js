@@ -1,6 +1,6 @@
 // A small Excel (.xlsx) writer: each sheet is { name, rows }, the first row is the header.
 // Cells are strings or numbers. rtl puts the sheets right-to-left (for Arabic).
-import { zipSync, strToU8 } from 'fflate';
+import { zipSync, strToU8, unzipSync, strFromU8 } from 'fflate';
 
 const X = v => String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const col = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
@@ -29,4 +29,51 @@ export function makeXlsx(sheets, rtl) {
   sheets.forEach((s, i) => { f[`xl/worksheets/sheet${i + 1}.xml`] = sheetXml(s.rows, rtl); });
   const z = {}; Object.entries(f).forEach(([k, v]) => { z[k] = strToU8(v); });
   return zipSync(z, { level: 6 });
+}
+
+// Reads the first sheet of an .xlsx file (or a .csv text) into an array of rows of strings.
+// Excel date cells come back as numbers (serial days); the caller converts them.
+const unX = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&amp;/g, '&');
+const texts = x => [...x.matchAll(/<(?:\w+:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?t>/g)].map(m => unX(m[1])).join('');
+const colIdx = ref => { const l = ref.replace(/\d+/g, ''); let n = 0; for (const c of l) n = n * 26 + c.charCodeAt(0) - 64; return n - 1; };
+export function readXlsx(buf) {
+  const z = unzipSync(new Uint8Array(buf)), get = p => z[p] ? strFromU8(z[p]) : '';
+  const ss = [...get('xl/sharedStrings.xml').matchAll(/<(?:\w+:)?si>([\s\S]*?)<\/(?:\w+:)?si>/g)].map(m => texts(m[1]));
+  // first sheet in workbook order
+  const wb = get('xl/workbook.xml'), rid = (wb.match(/<(?:\w+:)?sheet\b[^>]*\br:id="([^"]+)"/) || [])[1];
+  const rel = rid ? (get('xl/_rels/workbook.xml.rels').match(new RegExp(`<Relationship[^>]*Id="${rid}"[^>]*Target="([^"]+)"`)) || get('xl/_rels/workbook.xml.rels').match(new RegExp(`<Relationship[^>]*Target="([^"]+)"[^>]*Id="${rid}"`)) || [])[1] : '';
+  let path = rel ? (rel.startsWith('/') ? rel.slice(1) : 'xl/' + rel.replace(/^\.\//, '')) : '';
+  if (!z[path]) path = Object.keys(z).filter(k => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort()[0];
+  if (!path) throw new Error('nosheet');
+  const xml = get(path), rows = [];
+  for (const rm of xml.matchAll(/<(?:\w+:)?row\b[^>]*?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g)) {
+    const r = []; let k = 0;
+    for (const cm of (rm[1] || '').matchAll(/<(?:\w+:)?c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g)) {
+      const at = cm[1], body = cm[2] || '', ref = (at.match(/\br="([A-Z]+\d+)"/) || [])[1], ty = (at.match(/\bt="(\w+)"/) || [])[1];
+      const i = ref ? colIdx(ref) : k; k = i + 1;
+      const v = (body.match(/<(?:\w+:)?v>([\s\S]*?)<\/(?:\w+:)?v>/) || [])[1];
+      let val = '';
+      if (ty === 's') val = ss[+v] ?? '';
+      else if (ty === 'inlineStr') val = texts(body);
+      else if (v != null) val = ty === 'str' || ty === 'b' || ty === 'e' ? unX(v) : (isNaN(+v) ? unX(v) : +v);
+      r[i] = val;
+    }
+    rows.push(Array.from(r, x => x ?? ''));
+  }
+  return rows;
+}
+export function readCsv(text) {
+  text = text.replace(/^﻿/, '');
+  const first = text.split(/\r?\n/)[0] || '', d = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ';' : (first.includes('\t') && !first.includes(',') ? '\t' : ',');
+  const rows = []; let r = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === d) { r.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; r.push(f); rows.push(r); r = []; f = ''; }
+    else f += c;
+  }
+  if (f || r.length) { r.push(f); rows.push(r); }
+  return rows;
 }
