@@ -62,7 +62,9 @@ service cloud.firestore {
       allow create: if isAdmin();
       allow update: if isAdmin()
         || (isDirector(i) && request.resource.data.code == resource.data.code
-            && request.resource.data.status == resource.data.status);
+            && request.resource.data.status == resource.data.status
+            && request.resource.data.get('plan', '') == resource.data.get('plan', '')
+            && request.resource.data.get('subEnd', '') == resource.data.get('subEnd', ''));
       allow delete: if false;
 
       match /members/{m} {

@@ -3,7 +3,7 @@ import { auth, db, createAccount, EMU } from './fb.js';
 import { vLanding, initLanding, stopLanding, landingAct } from './landing.js';
 import { SUR, AY } from './quran.js';
 import { makeXlsx, readXlsx, readCsv } from './xlsx.js';
-import { vPrivacy } from './privacy.js';
+import { vPrivacy, CONTACT_EMAIL } from './privacy.js';
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail, updatePassword } from 'firebase/auth';
 import { getDocs, waitForPendingWrites, doc, getDoc, setDoc as _setDoc, updateDoc as _updateDoc, collection, query, where, onSnapshot, writeBatch as _writeBatch, deleteField } from 'firebase/firestore';
 
@@ -14,6 +14,16 @@ const pad = n => String(n).padStart(2, '0');
 const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const dt = s => new Date(s + 'T12:00:00');
 const addDays = (s, n) => { const d = dt(s); d.setDate(d.getDate() + n); return iso(d); };
+const addMonths = (s, n) => { const d = dt(s), day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return iso(d); };
+const TRIAL_DAYS = 60;
+// "5 days" with proper Arabic number agreement
+const nDays = n => getLang() !== 'ar' ? n : n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : n <= 10 ? n + ' أيام' : n + ' يومًا';
+// subscription of an institution: state none | ok | soon (7 days or less) | expired
+function subInfo(i) {
+  if (!i || !i.subEnd) return { state: 'none', days: null, plan: (i && i.plan) || '' };
+  const days = Math.round((dt(i.subEnd) - dt(todayIso())) / 864e5);
+  return { state: days < 0 ? 'expired' : days <= 7 ? 'soon' : 'ok', days, plan: i.plan || 'trial', end: i.subEnd };
+}
 const todayIso = () => iso(new Date());
 const fmt = (s, o) => new Intl.DateTimeFormat(locale(), o).format(dt(s));
 const dayName = (dow, w = 'long') => new Intl.DateTimeFormat(locale(), { weekday: w }).format(new Date(2024, 0, 7 + dow, 12));
@@ -277,6 +287,20 @@ function vPending() {
 }
 
 /* ───────────── platform owner ───────────── */
+function subPill(i) {
+  const x = subInfo(i);
+  if (x.state === 'none') return pill(t('subNone'), '');
+  if (x.state === 'expired') return pill(t('subExpiredAgo', { n: nDays(-x.days) }), 'absent');
+  const lbl = x.plan === 'paid' ? 'planPaid' : 'planTrial';
+  if (x.state === 'soon') return pill(t(lbl) + ' · ' + (x.days === 0 ? t('subToday') : t('subDaysLeft', { n: nDays(x.days) })), 'gold');
+  return pill(t(lbl) + ' · ' + t('subUntil', { d: fmt(x.end, { day: 'numeric', month: 'short', year: 'numeric' }) }), x.plan === 'paid' ? 'ok' : '');
+}
+function subBanner() {
+  if (S.role !== 'director' || !S.inst) return '';
+  const x = subInfo(S.inst); if (!['soon', 'expired'].includes(x.state)) return '';
+  const msg = x.state === 'expired' ? t('subBannerExp') : t(x.plan === 'paid' ? 'subBannerSoonPaid' : 'subBannerSoon', { n: nDays(x.days), d: fmt(x.end, { day: 'numeric', month: 'long' }) });
+  return `<div class="subbanner ${x.state}" role="status"><b>${x.state === 'expired' ? '⛔' : '⏳'} ${msg}</b><span>${t('subContact')} <a href="mailto:${CONTACT_EMAIL}" dir="ltr">${CONTACT_EMAIL}</a></span></div>`;
+}
 function vAdmin() {
   const pend = S.apps.filter(a => a.status === 'pending'), tab = S.atab || 'ov';
   const act = S.insts.filter(i => i.status !== 'suspended'), sus = S.insts.filter(i => i.status === 'suspended');
@@ -289,12 +313,14 @@ function vAdmin() {
    <dl class="kv"><dt>${t('director')}</dt><dd>${esc(a.name || '—')}</dd><dt>${t('phone')}</dt><dd dir="ltr">${esc(a.phone || '—')}</dd><dt>${t('email')}</dt><dd dir="ltr">${esc(a.email || '—')}</dd><dt>${t('reqDate')}</dt><dd>${ago(a.createdAt)}</dd></dl>
    <div class="acts"><button class="btn primary" data-act="approve" data-v="${a.id}">${ic('check')} ${t('approve')}</button><button class="btn" data-act="rejectApp" data-v="${a.id}">${ic('x')} ${t('reject')}</button></div></article>`;
   const stPill = i => i.status === 'suspended' ? pill(t('stSuspended'), 'absent') : pill(t('stActive'), 'ok');
+  const due = S.insts.filter(i => i.status !== 'suspended' && ['soon', 'expired'].includes(subInfo(i).state)).sort((a, b) => String(a.subEnd).localeCompare(String(b.subEnd)));
   let body;
   if (tab === 'ov') {
     const kpi = (n, l, ico, cls) => `<div class="kpi ${cls}"><div class="kic">${ic(ico, 22)}</div><div><b>${n}</b><span>${t(l)}</span></div></div>`;
     const recent = S.insts.slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))).slice(0, 5);
     body = welcome(esc(t('ownWelcome')), esc(t('ownLead')))
       + `<div class="kpis">${kpi(S.insts.length, 'institutions', 'book', 'k1')}${kpi(act.length, 'instActive', 'check', 'k3')}${kpi(sus.length, 'instSuspended', 'x', 'k5')}${kpi(pend.length, 'applications', 'plus', 'k2')}</div>
+      ${due.length ? `<section class="card subdue"><div class="chead"><h3 class="h3">${t('subDueT')} <small>${due.length}</small></h3></div><div class="tact">${due.map(i => `<button class="trow plain" data-act="instView" data-v="${i.id}"><div class="av">${esc((i.name || '?').trim()[0])}</div><div class="grow"><b>${esc(i.name)}</b><span class="meta">${t(subInfo(i).plan === 'paid' ? 'planPaid' : 'planTrial')} · ${fmt(i.subEnd, { day: 'numeric', month: 'long', year: 'numeric' })}</span></div>${subPill(i)}</button>`).join('')}</div></section>` : ''}
       <div class="dgrid"><section class="card span2"><div class="chead"><h3 class="h3">${t('applications')} <small>${pend.length}</small></h3>${pend.length > 2 ? `<button class="btn sm" data-act="atab" data-v="apps">${t('seeAll')}</button>` : ''}</div>${pend.length ? `<div class="reqs">${pend.slice(0, 2).map(appCard).join('')}</div>` : `<div class="emptyday">${ic('check', 28)}<p>${t('noApplications')}</p></div>`}</section>
       <section class="card"><div class="chead"><h3 class="h3">${t('recentInsts')}</h3><button class="btn sm" data-act="atab" data-v="insts">${t('seeAll')}</button></div>${recent.length ? `<div class="tact">${recent.map(i => `<button class="trow plain" data-act="instView" data-v="${i.id}"><div class="av">${esc((i.name || '?').trim()[0])}</div><div class="grow"><b>${esc(i.name)}</b><span class="meta">${typeOf(i)} · ${ago(i.createdAt)}</span></div>${stPill(i)}</button>`).join('')}</div>` : `<p class="note">${t('noInsts')}</p>`}</section></div>`;
   } else if (tab === 'apps') {
@@ -303,15 +329,15 @@ function vAdmin() {
      ${done.length ? `<h3 class="h3 sh">${t('rejectedApps')} <small>${done.length}</small></h3><div class="list">${done.map(a => `<div class="row"><div class="av">${esc((a.instName || '?').trim()[0])}</div><div class="grow"><b>${esc(a.instName)}</b><span class="meta">${esc(a.name || '')} · <span dir="ltr">${esc(a.phone || '')}</span></span></div><button class="btn sm" data-act="reopenApp" data-v="${a.id}">${t('reconsider')}</button></div>`).join('')}</div>` : ''}`;
   } else {
     const q = (S.aq || '').trim().toLowerCase(), fl = S.afilter || 'all';
-    const L = S.insts.filter(i => fl === 'all' || (fl === 'suspended') === (i.status === 'suspended'))
+    const L = S.insts.filter(i => fl === 'all' || (fl === 'due' ? due.includes(i) : (fl === 'suspended') === (i.status === 'suspended')))
       .filter(i => !q || [i.name, i.code, i.city, appOf(i).name].some(x => String(x || '').toLowerCase().includes(q)))
       .sort((a, b) => String(a.name).localeCompare(String(b.name), locale()));
     body = `<div class="sec"><h2 class="h2">${t('institutions')} <small>${S.insts.length}</small></h2></div>
      <div class="searchbox">${ic('search', 18)}<input id="q" data-aq="1" value="${esc(S.aq || '')}" placeholder="${t('searchInsts')}" aria-label="${t('search')}"></div>
-     <div class="chips">${[['all', 'all', S.insts.length], ['active', 'instActive', act.length], ['suspended', 'instSuspended', sus.length]].map(([v, k, n]) => `<button class="${fl === v ? 'on' : ''}" data-act="afilter" data-v="${v}">${t(k)} <small>${n}</small></button>`).join('')}</div>
-     ${L.length ? `<div class="tblwrap"><table class="dtable"><thead><tr><th>${t('institution')}</th><th>${t('instCode')}</th><th>${t('director')}</th><th>${t('phone')}</th><th>${t('since')}</th><th>${t('status')}</th></tr></thead><tbody>${L.map(i => { const a = appOf(i);
-       return `<tr data-act="instView" data-v="${i.id}" tabindex="0"><td><div class="who"><div class="av">${esc((i.name || '?').trim()[0])}</div><div><b>${esc(i.name)}</b><span class="meta">${typeOf(i)}${i.city ? ' · ' + esc(i.city) : ''}</span></div></div></td><td><span class="mono" dir="ltr">${esc(i.code)}</span></td><td>${esc(a.name || '—')}</td><td dir="ltr" class="mute">${esc(a.phone || '—')}</td><td>${ago(i.createdAt)}</td><td>${stPill(i)}</td></tr>`; }).join('')}</tbody></table></div>
-     <div class="list mobonly">${L.map(i => `<button class="row" data-act="instView" data-v="${i.id}"><div class="av">${esc((i.name || '?').trim()[0])}</div><div class="grow"><b>${esc(i.name)}</b><span class="meta">${typeOf(i)} · <span dir="ltr">${esc(i.code)}</span></span></div>${stPill(i)}</button>`).join('')}</div>` : empty(t('noInsts'))}`;
+     <div class="chips">${[['all', 'all', S.insts.length], ['active', 'instActive', act.length], ['suspended', 'instSuspended', sus.length], ['due', 'subDueChip', due.length]].map(([v, k, n]) => `<button class="${fl === v ? 'on' : ''}" data-act="afilter" data-v="${v}">${t(k)} <small>${n}</small></button>`).join('')}</div>
+     ${L.length ? `<div class="tblwrap"><table class="dtable"><thead><tr><th>${t('institution')}</th><th>${t('instCode')}</th><th>${t('director')}</th><th>${t('phone')}</th><th>${t('since')}</th><th>${t('subscription')}</th><th>${t('status')}</th></tr></thead><tbody>${L.map(i => { const a = appOf(i);
+       return `<tr data-act="instView" data-v="${i.id}" tabindex="0"><td><div class="who"><div class="av">${esc((i.name || '?').trim()[0])}</div><div><b>${esc(i.name)}</b><span class="meta">${typeOf(i)}${i.city ? ' · ' + esc(i.city) : ''}</span></div></div></td><td><span class="mono" dir="ltr">${esc(i.code)}</span></td><td>${esc(a.name || '—')}</td><td dir="ltr" class="mute">${esc(a.phone || '—')}</td><td>${ago(i.createdAt)}</td><td>${subPill(i)}</td><td>${stPill(i)}</td></tr>`; }).join('')}</tbody></table></div>
+     <div class="list mobonly">${L.map(i => `<button class="row" data-act="instView" data-v="${i.id}"><div class="av">${esc((i.name || '?').trim()[0])}</div><div class="grow"><b>${esc(i.name)}</b><span class="meta">${typeOf(i)} · <span dir="ltr">${esc(i.code)}</span></span><span class="meta">${subPill(i)}</span></div>${stPill(i)}</button>`).join('')}</div>` : empty(t('noInsts'))}`;
   }
   const cur = t((tabs.find(x => x[0] === tab) || tabs[0])[2]);
   return `<div class="shell owner">
@@ -331,6 +357,12 @@ function sheetInstView(id) {
    <dl class="kv"><dt>${t('instCode')}</dt><dd><b class="code" dir="ltr">${esc(i.code)}</b></dd><dt>${t('director')}</dt><dd>${esc(a.name || '—')}</dd><dt>${t('phone')}</dt><dd dir="ltr">${esc(a.phone || '—')}</dd><dt>${t('email')}</dt><dd dir="ltr">${esc(a.email || '—')}</dd><dt>${t('since')}</dt><dd>${i.createdAt ? fmt(i.createdAt.slice(0, 10), { day: 'numeric', month: 'long', year: 'numeric' }) : '—'}</dd>
    ${susp ? `<dt>${t('suspendedOn')}</dt><dd>${i.suspendedAt ? fmt(i.suspendedAt.slice(0, 10), { day: 'numeric', month: 'long', year: 'numeric' }) : '—'}</dd><dt>${t('suspendReason')}</dt><dd>${esc(i.suspendReason || '—')}</dd>` : ''}</dl>
    ${ph ? `<div class="acts"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/${ph}">${t('whatsapp')}</a><button class="btn" data-act="copy" data-v="${esc(i.code)}">${ic('copy', 18)} ${t('copy')}</button></div>` : ''}
+   ${(() => { const x = subInfo(i), base = i.subEnd && i.subEnd > todayIso() ? i.subEnd : todayIso();
+     return `<form class="subbox" data-form="subInst" data-id="${i.id}"><div class="chead"><b>${t('subscription')}</b>${subPill(i)}</div>
+      <div class="grid2">${field(t('plan'), `<select name="plan"><option value="trial" ${x.plan !== 'paid' ? 'selected' : ''}>${t('planTrial')}</option><option value="paid" ${x.plan === 'paid' ? 'selected' : ''}>${t('planPaid')}</option></select>`)}
+      ${field(t('subEndL'), `<input type="date" name="subEnd" value="${esc(i.subEnd || '')}" dir="ltr">`)}</div>
+      <div class="qadd"><span>${t('subExtend')}</span>${[[1, 'm1'], [3, 'm3'], [6, 'm6'], [12, 'y1']].map(([n, k]) => `<button type="button" class="btn sm" data-act="subAdd" data-v="${n}" data-base="${base}">+ ${t('sub_' + k)}</button>`).join('')}</div>
+      <button class="btn primary">${ic('check', 18)} ${t('subSave')}</button></form>`; })()}
    ${susp ? `<div class="warnbox ok"><p>${t('reactivateHint')}</p><button class="btn primary" data-act="reactivateInst" data-v="${i.id}">${ic('check')} ${t('reactivate')}</button></div>`
    : `<form class="warnbox" data-form="suspendInst" data-id="${i.id}"><b>${t('suspendTitle')}</b><p>${t('suspendHint')}</p>${field(t('suspendReason'), `<input name="reason" maxlength="200" placeholder="${t('suspendReasonEx')}">`, t('optional'))}<button class="btn danger">${ic('x')} ${t('suspend')}</button></form>`}
    <div class="acts"><button type="button" class="btn" data-act="closeSheet">${t('close')}</button></div></div>`;
@@ -340,7 +372,7 @@ async function approve(id) {
   let code; for (let k = 0; k < 8; k++) { code = genCode(); const c = await getDoc(doc(db, 'codes', code)); if (!c.exists()) break; }
   const ref = doc(collection(db, 'institutions')), school = a.type === 'school';
   const b = writeBatch(db);
-  b.set(ref, { name: a.instName, type: a.type, code, status: 'active', city: a.city || '', country: a.country || '', workDays: school ? [1, 2, 3, 4, 5] : [6, 0, 1, 2, 3], weekStart: school ? 1 : 6, directorUid: id, createdAt: new Date().toISOString() });
+  b.set(ref, { name: a.instName, type: a.type, code, status: 'active', city: a.city || '', country: a.country || '', workDays: school ? [1, 2, 3, 4, 5] : [6, 0, 1, 2, 3], weekStart: school ? 1 : 6, directorUid: id, plan: 'trial', subEnd: addDays(todayIso(), TRIAL_DAYS), createdAt: new Date().toISOString() });
   b.set(doc(db, 'codes', code), { instId: ref.id });
   b.set(doc(db, `institutions/${ref.id}/members/${id}`), { role: 'director', active: true, name: a.name || '' });
   b.update(doc(db, 'applications', id), { status: 'approved', instId: ref.id, code });
@@ -404,6 +436,7 @@ function trendChart() {
 }
 const welcome = (title, sub, extra = '') => `<section class="welcome"><div class="wtext"><small>${fmt(todayIso(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${hijri(todayIso())}</small><h2>${title}</h2><p>${sub}</p></div>${extra}</section>`;
 function vDash() {
+  const banner = subBanner();
   const st = activeStudents(), td = todayIso(), dow = dt(td).getDay();
   const todays = S.groups.filter(g => (g.days || []).includes(dow)).sort((a, b) => String(a.start || '').localeCompare(String(b.start || '')));
   const today = tally(S.sessions.filter(x => x.date === td).flatMap(x => Object.values(x.marks || {})));
@@ -413,7 +446,7 @@ function vDash() {
   const fresh = !S.students.length || !S.teachers.length || !S.groups.length;
   const name = S.me && S.me.name ? S.me.name : '';
   const lastOf = x => { const d = S.sessions.filter(z => z.teacherId === x.id && Object.keys(z.marks || {}).length).map(z => z.date).sort().pop(); return d; };
-  return welcome(esc(t('salamName', { name: name ? (getLang() === 'ar' ? '، ' : ', ') + '\u0001' : '' })).replace('\u0001', `<bdi>${esc(name)}</bdi>`), esc(t('dashLead', { inst: '\u0001' })).replace('\u0001', `<bdi>${esc(S.inst.name)}</bdi>`),
+  return banner + welcome(esc(t('salamName', { name: name ? (getLang() === 'ar' ? '، ' : ', ') + '\u0001' : '' })).replace('\u0001', `<bdi>${esc(name)}</bdi>`), esc(t('dashLead', { inst: '\u0001' })).replace('\u0001', `<bdi>${esc(S.inst.name)}</bdi>`),
     `<div class="codebox"><span>${t('instCodeIs')}</span><b class="code" dir="ltr">${esc(S.inst.code)}</b><button class="btn light sm" data-act="copy" data-v="${esc(S.inst.code)}">${ic('copy', 16)} ${t('copy')}</button><small>${t('instCodeHint')}</small></div>`)
   + `${fresh ? `<section class="card"><h3 class="h3">${t('startHere')}</h3><ol class="steps">
     <li class="${S.students.length ? 'done' : ''}"><button data-act="tab" data-v="students">${t('step1')}</button></li>
@@ -937,6 +970,10 @@ function vSettings() {
    ${field(t('workDays'), `<div class="daypick">${[6, 0, 1, 2, 3, 4, 5].map(d => `<label><input type="checkbox" name="wd" value="${d}" ${workDays().includes(d) ? 'checked' : ''}><span>${dayName(d, 'short')}</span></label>`).join('')}</div>`)}
    ${field(t('weekStart'), `<select name="weekStart">${[6, 0, 1].map(d => `<option value="${d}" ${weekStart() === d ? 'selected' : ''}>${dayName(d)}</option>`).join('')}</select>`)}
    <div class="acts"><button class="btn primary">${ic('check', 18)} ${t('save')}</button></div></form>
+   ${S.role === 'director' ? (() => { const x = subInfo(S.inst); return `<section class="card form"><h2 class="h2">${t('subscription')}</h2>${subBanner()}
+     <div class="kv"><span>${t('plan')}</span><b>${x.state === 'none' ? t('subNone') : t(x.plan === 'paid' ? 'planPaid' : 'planTrial')}</b></div>
+     ${x.end ? `<div class="kv"><span>${t('subEndL')}</span><b>${fmt(x.end, { day: 'numeric', month: 'long', year: 'numeric' })}</b></div><div class="kv"><span>${t('subRemain')}</span><b>${x.days < 0 ? t('subExpiredAgo', { n: nDays(-x.days) }) : x.days === 0 ? t('subToday') : t('subDaysLeft', { n: nDays(x.days) })}</b></div>` : ''}
+     <p class="hint">${t('subRenewHint')} <a href="mailto:${CONTACT_EMAIL}" dir="ltr">${CONTACT_EMAIL}</a></p></section>`; })() : ''}
    <section class="card form"><h2 class="h2">${t('backupT')}</h2><p class="hint">${t('backupHint')}</p>
    <div class="acts"><button class="btn primary" data-act="exportXlsx">${ic('copy', 18)} ${t('backupBtn')}</button></div></section>` : ''}
    <section class="card form"><h2 class="h2">${t('language')}</h2><div class="choices">${Object.entries(LANGS).map(([k, v]) => `<button class="choice ${getLang() === k ? 'on' : ''}" data-act="pickLang" data-v="${k}" lang="${k}"><b>${v.name}</b></button>`).join('')}</div></section>
@@ -1161,6 +1198,7 @@ document.addEventListener('click', async e => {
       case 'afilter': S.afilter = v; render(); break;
       case 'instView': openSheet({ k: 'instView', id: v }); break;
       case 'reopenApp': await updateDoc(doc(db, 'applications', v), { status: 'pending' }); break;
+      case 'subAdd': { const f = el.closest('form'); f.subEnd.value = addMonths(el.dataset.base, +v); f.subEnd.classList.add('flash'); setTimeout(() => f.subEnd.classList.remove('flash'), 700); break; }
       case 'reactivateInst': el.disabled = true; await updateDoc(doc(db, 'institutions', v), { status: 'active', suspendedAt: deleteField(), suspendReason: deleteField() }); S.sheetKey = ''; toast(t('reactivatedMsg')); render(); break;
       case 'rejectApp': await updateDoc(doc(db, 'applications', v), { status: 'rejected' }); break;
       case 'fstatus': S.fstatus = v; render(); break;
@@ -1237,7 +1275,8 @@ document.addEventListener('submit', async e => {
   const k = f.dataset.form, v = Object.fromEntries(new FormData(f)), btn = f.querySelector('button:not([type=button])');
   S.err = ''; if (btn) btn.disabled = true;
   try {
-    if (k === 'suspendInst') { await updateDoc(doc(db, 'institutions', f.dataset.id), { status: 'suspended', suspendedAt: new Date().toISOString(), suspendReason: (v.reason || '').trim().slice(0, 200) }); S.sheetKey = ''; toast(t('suspendedMsg')); }
+    if (k === 'subInst') { await updateDoc(doc(db, 'institutions', f.dataset.id), { plan: v.plan === 'paid' ? 'paid' : 'trial', subEnd: v.subEnd || '' }); S.sheetKey = ''; toast(t('saved')); }
+    else if (k === 'suspendInst') { await updateDoc(doc(db, 'institutions', f.dataset.id), { status: 'suspended', suspendedAt: new Date().toISOString(), suspendReason: (v.reason || '').trim().slice(0, 200) }); S.sheetKey = ''; toast(t('suspendedMsg')); }
     else if (k === 'dirLogin') { S.busy = true; await signInWithEmailAndPassword(auth, v.email.trim(), v.password); }
     else if (k === 'dirSignup') {
       S.busy = true; const cred = await createUserWithEmailAndPassword(auth, v.email.trim(), v.password);

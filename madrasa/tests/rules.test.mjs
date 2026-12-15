@@ -88,6 +88,11 @@ await t('director saves photo',assertSucceeds(setDoc(doc(dA,'institutions/A/phot
 await t('teacher cannot save photo',assertFails(setDoc(doc(tA,'institutions/A/photos/s1'),{data:'z'})));
 await t('director adds student account',assertSucceeds(setDoc(doc(dA,'institutions/A/members/newst'),{role:'student',studentId:'s2',active:true})));
 await t('director writes student login',assertSucceeds(setDoc(doc(dA,'logins/AAA11_2026-0001'),{instId:'A',email:'e@x.y'})));
+await t('director cannot extend own subscription',assertFails(updateDoc(doc(dA,'institutions/A'),{subEnd:'2099-01-01'})));
+await t('director cannot change own plan',assertFails(updateDoc(doc(dA,'institutions/A'),{plan:'paid'})));
+await t('director still edits name/days',assertSucceeds(updateDoc(doc(dA,'institutions/A'),{name:'A2',workDays:[1,2]})));
+await t('owner sets subscription',assertSucceeds(updateDoc(doc(own,'institutions/A'),{plan:'paid',subEnd:'2027-06-01'})));
+await t('director edits name after subscription set',assertSucceeds(updateDoc(doc(dA,'institutions/A'),{name:'A3'})));
 await t('director cannot suspend/unsuspend self',assertFails(updateDoc(doc(dA,'institutions/A'),{status:'suspended'})));
 await t('owner suspends institution',assertSucceeds(updateDoc(doc(own,'institutions/A'),{status:'suspended',suspendReason:'x'})));
 await t('suspended: director still reads institution doc',assertSucceeds(getDoc(doc(dA,'institutions/A'))));
