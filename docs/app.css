@@ -542,7 +542,7 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
 /* record form: show only the part that fits the chosen status */
 .slotf .only-present,.slotf .only-late,.slotf .only-excused{display:none}
 .slotf[data-st=late] .only-late,.slotf[data-st=excused] .only-excused{display:block}
-.slotf[data-st=present] .only-present{display:grid;gap:12px}
+.slotf[data-st=present] .only-present,.slotf[data-st=late] .only-present{display:grid;gap:12px}
 /* ───────────── public homepage ───────────── */
 .ld{--night:#05211a;--night2:#0b3d2e;--goldl:#e7c46e;--cream:#f8f6f0;--ldcard:#fff;--ldink:#10231c;--ldmute:#55685f;--ldline:#e5e2d8;
   background:var(--cream);color:var(--ldink);overflow-x:clip}

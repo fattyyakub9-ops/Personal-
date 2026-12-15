@@ -247,4 +247,4 @@
 /* record form: show only the part that fits the chosen status */
 .slotf .only-present,.slotf .only-late,.slotf .only-excused{display:none}
 .slotf[data-st=late] .only-late,.slotf[data-st=excused] .only-excused{display:block}
-.slotf[data-st=present] .only-present{display:grid;gap:12px}
+.slotf[data-st=present] .only-present,.slotf[data-st=late] .only-present{display:grid;gap:12px}

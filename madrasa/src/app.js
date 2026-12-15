@@ -924,7 +924,7 @@ function slotForm(g, s, m, kind) {
   m = m || { status: 'present' };
   const h = m.hifz || {}, sug = !m.hifz && kind !== 'mur' ? lastHifz(g, s.id) : null;
   const sh = sug ? { surah: sug.surah, from: Math.min(+sug.to + 1, AY[sug.surah - 1] || 999), to: '' } : h;
-  // the form shows only what fits the chosen status: present → lesson, revision, assessment; late → reason for lateness;
+  // the form shows only what fits the chosen status: present → lesson, revision, assessment; late → the same plus the reason for lateness;
   // excused → the excuse; absent → nothing. Switching status just shows or hides parts (see the change listener).
   return `<form class="slotf" data-form="slot" data-id="${s.id}" data-st="${m.status}">
    <div class="seg four">${['present', 'late', 'absent', 'excused'].map(k => `<label><input type="radio" name="status" value="${k}" ${m.status === k ? 'checked' : ''}><span>${t(k)}</span></label>`).join('')}</div>
@@ -1139,7 +1139,7 @@ document.addEventListener('submit', async e => {
       const g = gById(S.gid), m = { status: v.status || 'present' };
       const why = m.status === 'late' ? v.reasonLate : m.status === 'excused' ? v.reasonExc : '';
       if (why && why.trim()) m.reason = why.trim();
-      if (m.status === 'present') {
+      if (m.status === 'present' || m.status === 'late') {
       if (v.surah) { const su = +v.surah, mx = AY[su - 1]; m.hifz = { surah: su, from: Math.min(Math.max(+v.from || 1, 1), mx), to: Math.min(Math.max(+v.to || +v.from || 1, 1), mx) }; }
       if (v.review && v.review.trim()) m.review = v.review.trim();
       if (v.grade) m.grade = v.grade;
