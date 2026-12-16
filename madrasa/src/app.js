@@ -4,6 +4,7 @@ import { vLanding, initLanding, stopLanding, landingAct } from './landing.js';
 import { SUR, AY } from './quran.js';
 import { makeXlsx, readXlsx, readCsv } from './xlsx.js';
 import { vPrivacy, CONTACT_EMAIL } from './privacy.js';
+import { drawAtt, attPng, attPdf } from './attreport.js';
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail, updatePassword } from 'firebase/auth';
 import { getDocs, waitForPendingWrites, doc, getDoc, setDoc as _setDoc, updateDoc as _updateDoc, collection, query, where, onSnapshot, writeBatch as _writeBatch, deleteField } from 'firebase/firestore';
 
@@ -464,7 +465,7 @@ function vDash() {
       return `<div class="trow"><div class="av">${esc(String(x.name).trim()[0] || '?')}</div><div class="grow"><b>${esc(x.name)}</b><span class="meta">${t('groupsN', { n: gs })} · ${d ? t('lastRec') + ' ' + fmt(d, { weekday: 'short', day: 'numeric', month: 'short' }) : t('noRecYet')}</span></div>${d === td ? `<i class="dot present" title="${t('today')}"></i>` : ''}</div>`; }).join('')}</div>` : `<p class="note">${t('noTeachers')}</p>`}</section>
   </div>`;
 }
-const gTitle = g => g.kind === 'class' ? [g.subject, g.name].filter(Boolean).join(' · ') : g.name;
+const gTitle = g => g.kind === 'class' ? (g.subject && String(g.name || '').includes(g.subject) ? g.name : [g.subject, g.name].filter(Boolean).join(' · ')) : g.name;
 
 /* ───────────── director: students ───────────── */
 const levels = () => uniq([...S.students.map(s => (s.level || '').trim()), ...S.groups.filter(g => g.kind === 'class').map(g => (g.grade || '').trim())].filter(Boolean)).sort((a, b) => a.localeCompare(b, locale(), { numeric: true }));
@@ -1096,9 +1097,68 @@ const rateOf = ms => { const n = ms.filter(m => m && m.status).length; return n 
 function weekGrid(g) {
   const days = weekOf(S.day).filter(d => groupDays(g).includes(dt(d).getDay())), st = groupStudents(g);
   if (!st.length) return '';
-  return `<section class="card"><h3 class="h3">${t('weekGrid')}</h3><div class="tablewrap"><table class="grid"><thead><tr><th>#</th><th class="nm">${t('students')}</th>${days.map(d => `<th>${dayName(dt(d).getDay(), 'short')}<small>${dt(d).getDate()}</small></th>`).join('')}<th>${t('presRate')}</th></tr></thead><tbody>
+  return `<section class="card"><div class="chead"><h3 class="h3">${t('weekGrid')}</h3><button class="btn sm" data-act="attRep" data-v="${g.id}">${ic('dl', 16)} ${t('arBtn')}</button></div><div class="tablewrap"><table class="grid"><thead><tr><th>#</th><th class="nm">${t('students')}</th>${days.map(d => `<th>${dayName(dt(d).getDay(), 'short')}<small>${dt(d).getDate()}</small></th>`).join('')}<th>${t('presRate')}</th></tr></thead><tbody>
   ${st.map((s, i) => { const ms = []; const cells = days.map(d => { const x = sessionOf(g.id, d), m = x && x.marks && x.marks[s.id]; ms.push(m); return `<td>${m ? `<span class="mk ${m.status}">${markSym(m.status)}</span>` : (d <= todayIso() ? '<span class="mk e">·</span>' : '')}</td>`; }).join('');
     return `<tr><td class="n">${i + 1}</td><td class="nm">${esc(s.name)}</td>${cells}<td class="n">${rateOf(ms)}</td></tr>`; }).join('')}</tbody></table></div></section>`;
+}
+
+/* ───────────── attendance report (image / PDF) ───────────── */
+function attData(g, mode, ref) {
+  const gd = groupDays(g), today = todayIso();
+  let days, period;
+  if (mode === 'week') { const w = weekOf(ref); days = w.filter(d => gd.includes(dt(d).getDay())); period = `${fmt(w[0], { day: 'numeric', month: 'short' })} – ${fmt(w[6], { day: 'numeric', month: 'short', year: 'numeric' })}`; }
+  else { const mo = ref.slice(0, 7), [y, mm] = mo.split('-').map(Number), last = new Date(y, mm, 0).getDate();
+    days = Array.from({ length: last }, (_, i) => `${mo}-${pad(i + 1)}`).filter(d => gd.includes(dt(d).getDay()) && d <= today);
+    period = new Intl.DateTimeFormat(locale(), { month: 'long', year: 'numeric' }).format(new Date(y, mm - 1, 15)); }
+  const st = groupStudents(g), tot = { present: 0, late: 0, absent: 0, excused: 0 };
+  const rows = st.map((s, i) => {
+    const c = { present: 0, late: 0, absent: 0, excused: 0 };
+    const marks = days.map(d => { const x = sessionOf(g.id, d), m = x && x.marks && x.marks[s.id]; if (m && c[m.status] != null) { c[m.status]++; tot[m.status]++; return m.status; } return d <= today ? '·' : ''; });
+    const n = c.present + c.late + c.absent + c.excused, r = n ? Math.round((c.present + c.late) / n * 100) : null;
+    return { n: i + 1, name: s.name, marks, sums: [c.present, c.late, c.absent, c.excused], rate: r == null ? '—' : r + '%', rateN: r };
+  });
+  const N = tot.present + tot.late + tot.absent + tot.excused;
+  const tch = tById(g.teacherId) || (S.role === 'teacher' && g.teacherId === S.teacherId ? S.myTeacher : null);
+  return {
+    rtl: getLang() === 'ar', inst: S.inst ? S.inst.name : '', title: t(mode === 'week' ? 'arWeekT' : 'arMonthT'), period,
+    sub: `${t('issued')}: ${fmt(today, { day: 'numeric', month: 'long', year: 'numeric' })}`,
+    info: [[t(g.kind === 'class' ? 'arSubject' : 'arHalaqa'), gTitle(g)], [t('teacher'), tch ? tch.name : '—'], [t('arStudents'), String(st.length)], [t('arDays'), String(days.filter(d => d <= today).length)]],
+    cols: { name: t('students'), days: days.map(d => ({ top: dayName(dt(d).getDay(), 'short'), bottom: mode === 'week' ? fmt(d, { day: 'numeric', month: 'short' }) : String(dt(d).getDate()) })), sums: [t('present'), t('late'), t('absent'), t('excused')], rate: t('presRate') },
+    rows, total: { label: t('total'), sums: [tot.present, tot.late, tot.absent, tot.excused], rate: N ? Math.round((tot.present + tot.late) / N * 100) + '%' : '—' },
+    legend: ['present', 'late', 'absent', 'excused'].map(k => [k, t(k)]), sym: markSym, footer: t('app') + ' · \u2066fattyyakub9-ops.github.io/Personal-\u2069',
+    file: `attendance-${mode}-${(S.inst && S.inst.code) || ''}-${mode === 'week' ? days[0] || ref : ref.slice(0, 7)}`,
+  };
+}
+function sheetAttRep(sh) {
+  const g = gById(sh.gid); if (!g) return '';
+  const R = attData(g, sh.mode, sh.ref);
+  setTimeout(() => attPreview(sh), 0);
+  const share = !!(navigator.canShare && navigator.share);
+  return `<div class="form arep"><h2 class="h2">${t('arTitle')}</h2><p class="hint">${esc(gTitle(g))}</p>
+   <div class="seg two"><label><input type="radio" name="armode" value="week" ${sh.mode === 'week' ? 'checked' : ''}><span>${t('arWeek')}</span></label><label><input type="radio" name="armode" value="month" ${sh.mode === 'month' ? 'checked' : ''}><span>${t('arMonth')}</span></label></div>
+   <div class="dnav"><button type="button" class="iconbtn" data-act="arStep" data-v="-1" aria-label="${t(sh.mode === 'week' ? 'prevWeek' : 'prevMonth')}">${ic('back')}</button><b class="grow center">${esc(R.period)}</b><button type="button" class="iconbtn" data-act="arStep" data-v="1" aria-label="${t(sh.mode === 'week' ? 'nextWeek' : 'nextMonth')}">${ic('fwd')}</button></div>
+   <div class="arprev" id="arPrev"><span class="hint">${t('loading')}</span></div>
+   <div class="btnrow"><button type="button" class="btn primary grow" data-act="arDl" data-v="png">${ic('dl', 18)} ${t('arPng')}</button><button type="button" class="btn grow" data-act="arDl" data-v="pdf">${ic('dl', 18)} PDF</button>${share ? `<button type="button" class="btn grow" data-act="arDl" data-v="share">${ic('fwd', 18)} ${t('arShare')}</button>` : ''}</div>
+   <div class="acts"><button type="button" class="btn" data-act="closeSheet">${t('close')}</button></div></div>`;
+}
+let arTok = 0;
+async function attPreview(sh) {
+  const box = $('arPrev'); if (!box) return;
+  const tok = ++arTok, g = gById(sh.gid); if (!g) return;
+  const D = await drawAtt(attData(g, sh.mode, sh.ref)); if (tok !== arTok || !$('arPrev')) return;
+  const blob = await attPng(D); const url = URL.createObjectURL(blob);
+  box.innerHTML = `<img src="${url}" alt="${esc(t('arTitle'))}">`; S.arLast = { sh: JSON.stringify(sh), D };
+}
+async function attDownload(kind) {
+  const sh = S.sheet, g = gById(sh.gid), R = attData(g, sh.mode, sh.ref);
+  const D = S.arLast && S.arLast.sh === JSON.stringify(sh) ? S.arLast.D : await drawAtt(R);
+  const blob = kind === 'pdf' ? await attPdf(D) : await attPng(D), name = R.file + (kind === 'pdf' ? '.pdf' : '.png');
+  if (kind === 'share') {
+    const f = new File([blob], name, { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: R.title }); } catch (e) { /* cancelled */ } return; }
+  }
+  const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 4000);
+  toast(t('arSaved'));
 }
 // group time banner, with "now" while the lesson is on (when no per-student times are shown)
 function gBanner(g) {
@@ -1120,7 +1180,7 @@ function vClassDay(g) {
    ${field(t('homework'), `<textarea name="notes" rows="2" maxlength="400">${esc(L.notes)}</textarea>`, t('optional'))}
    <div class="acts"><button class="btn primary">${ic('check', 18)} ${t('saveLesson')}</button></div></form>
   <section class="card"><h3 class="h3">${t('prevLessons')}</h3>${prev.length ? `<div class="hist">${prev.map(x => { const l = x.lesson;
-     return `<button class="hrow plain" data-act="pickDay" data-v="${x.date}"><span class="date">${fmt(x.date, { day: 'numeric', month: 'short' })}</span><span class="grow"><b>${esc(l.topic || '')}</b><span class="meta">${[l.book, (l.fromPage || l.toPage) ? `${t('pages')} ${esc(l.fromPage || '')}–${esc(l.toPage || '')}` : '', l.unit && `${t('unit')} ${esc(l.unit)}`, l.chapter && `${t('chapter')} ${esc(l.chapter)}`].filter(Boolean).map(esc).join(' · ')}</span></span></button>`; }).join('')}</div>` : `<p class="note">${t('noPrevLessons')}</p>`}</section>`;
+     return `<button class="hrow plain" data-act="pickDay" data-v="${x.date}"><span class="date">${fmt(x.date, { day: 'numeric', month: 'short' })}</span><span class="grow"><b>${esc(l.topic || '')}</b><span class="meta">${[l.book, (l.fromPage || l.toPage) ? `${t('pages')} ${esc(l.fromPage || '')}–${esc(l.toPage || '')}` : '', l.unit && `${t('unit')} ${esc(l.unit)}`, l.chapter && `${t('chapter')} ${esc(l.chapter)}`].filter(Boolean).map(esc).join(' · ')}</span></span></button>`; }).join('')}</div>` : `<p class="note">${t('noPrevLessons')}</p>`}</section>` + weekGrid(g);
 }
 async function writeSession(g, patch, fields) {
   const ref = doc(db, instPath(`sessions/${g.id}_${S.day}`));
@@ -1136,6 +1196,7 @@ function vSheet() {
   else if (s.k === 'studentView') body = sheetStudentView(s.id);
   else if (s.k === 'teacherForm') body = sheetTeacherForm(s.id);
   else if (s.k === 'import') body = sheetImport();
+  else if (s.k === 'attRep') body = sheetAttRep(s);
   else if (s.k === 'cred') body = sheetCred(s.c);
   else if (s.k === 'instView') body = sheetInstView(s.id);
   else if (s.k === 'groupForm') body = sheetGroupForm(s.id, s.kind);
@@ -1204,6 +1265,9 @@ document.addEventListener('click', async e => {
       case 'fstatus': S.fstatus = v; render(); break;
       case 'flevel': S.flevel = v; render(); break;
       case 'studentForm': openSheet({ k: 'studentForm', id: v || null }); break;
+      case 'attRep': openSheet({ k: 'attRep', gid: v, mode: 'week', ref: S.day || todayIso() }); break;
+      case 'arStep': { const sh = S.sheet; sh.ref = sh.mode === 'week' ? addDays(sh.ref, 7 * +v) : addMonths(sh.ref.slice(0, 7) + '-01', +v); S.sheet = { ...sh }; render(); break; }
+      case 'arDl': { el.disabled = true; try { await attDownload(v); } catch (x) { console.error(x); toast(t('arFail')); } el.disabled = false; break; }
       case 'importForm': S.imp = null; openSheet({ k: 'import' }); break;
       case 'impTemplate': impTemplate(); break;
       case 'impReset': S.imp = null; render(); break;
@@ -1256,6 +1320,7 @@ document.addEventListener('change', e => {
   if (e.target.id === 'sday' && e.target.value) { S.sday = e.target.value; render(); }
   if (e.target.dataset.tin != null) setStaffTime(e.target.dataset.tin, 'time', e.target.value).catch(fail);
   if (e.target.dataset.tout != null) setStaffTime(e.target.dataset.tout, 'out', e.target.value).catch(fail);
+  if (e.target.name === 'armode' && S.sheet && S.sheet.k === 'attRep') { S.sheet = { ...S.sheet, mode: e.target.value }; render(); }
   if (e.target.id === 'impFile' && e.target.files[0]) loadImport(e.target.files[0]);
   if (e.target.id === 'phFile' && e.target.files[0]) {
     const f = e.target.form;

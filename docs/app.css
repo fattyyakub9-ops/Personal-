@@ -571,6 +571,12 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
 .qadd{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13.5px;color:var(--mute)}
 .subbox input.flash{outline:3px solid var(--gold,#c9a227);transition:outline .3s}
 .subdue{margin-bottom:14px;border-inline-start:4px solid #e0b43a}
+/* attendance report sheet */
+.chead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.arep .seg{margin:6px 0}
+.arprev{border:1px solid var(--line);border-radius:12px;overflow:auto;max-height:52vh;background:#fff;min-height:120px;display:grid;place-items:center;margin:8px 0}
+.arprev img{display:block;width:100%;height:auto;min-width:520px}
+@media (min-width:700px){.sheet:has(.arep){width:min(900px,94vw)}}
 /* ───────────── public homepage ───────────── */
 .ld{--night:#05211a;--night2:#0b3d2e;--goldl:#e7c46e;--cream:#f8f6f0;--ldcard:#fff;--ldink:#10231c;--ldmute:#55685f;--ldline:#e5e2d8;
   background:var(--cream);color:var(--ldink);overflow-x:clip}
