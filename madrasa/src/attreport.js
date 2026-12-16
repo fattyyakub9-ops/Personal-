@@ -15,7 +15,7 @@ export async function drawAtt(R) {
   const dayW = month ? 38 : 66, sumW = Math.max(58, ...R.cols.sums.map(x => meas.measureText(x).width + 16)), rateW = Math.max(84, meas.measureText(R.cols.rate).width + 18);
   const widths = [40, nameW, ...R.cols.days.map(() => dayW), ...R.cols.sums.map(() => sumW), rateW];
   const tableW = widths.reduce((a, b) => a + b, 0), W = Math.max(860, tableW + P * 2);
-  const rowH = month ? 34 : 42, headH = 54, bandH = 112, infoH = 30 * Math.ceil(R.info.length / 2) + 18;
+  const rowH = month ? 34 : 42, headH = 54, bandH = R.periodH ? 130 : 112, infoH = 30 * Math.ceil(R.info.length / 2) + 18;
   const H = bandH + infoH + 20 + headH + rowH * (R.rows.length + 1) + 110;
   const cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S;
   const x = cv.getContext('2d'); x.scale(S, S); x.direction = R.rtl ? 'rtl' : 'ltr'; x.textBaseline = 'middle';
@@ -28,6 +28,7 @@ export async function drawAtt(R) {
   x.fillStyle = C.gold; x.font = `700 17px ${FONT}`; x.fillText(R.title, sx, 74);
   x.textAlign = end; x.fillStyle = 'rgba(255,255,255,.85)'; x.font = `400 13px ${FONT}`; x.fillText(R.sub, ex, 38);
   x.fillStyle = '#fff'; x.font = `700 15px ${FONT}`; x.fillText(R.period, ex, 74);
+  if (R.periodH) { x.fillStyle = C.gold; x.font = `700 14px ${FONT}`; x.fillText(R.periodH, ex, 100); }
   // info lines (two per row)
   let y = bandH + 26; x.font = `400 14px ${FONT}`;
   R.info.forEach(([l, v], i) => {

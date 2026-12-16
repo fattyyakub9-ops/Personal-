@@ -1105,11 +1105,11 @@ function weekGrid(g) {
 /* ───────────── attendance report (image / PDF) ───────────── */
 function attData(g, mode, ref) {
   const gd = groupDays(g), today = todayIso();
-  let days, period;
-  if (mode === 'week') { const w = weekOf(ref); days = w.filter(d => gd.includes(dt(d).getDay())); period = `${fmt(w[0], { day: 'numeric', month: 'short' })} – ${fmt(w[6], { day: 'numeric', month: 'short', year: 'numeric' })}`; }
+  let days, period, periodH;
+  if (mode === 'week') { const w = weekOf(ref); days = w.filter(d => gd.includes(dt(d).getDay())); period = `${fmt(w[0], { day: 'numeric', month: 'short' })} – ${fmt(w[6], { day: 'numeric', month: 'short', year: 'numeric' })}`; periodH = `${hijri(w[0])} – ${hijri(w[6])}`; }
   else { const mo = ref.slice(0, 7), [y, mm] = mo.split('-').map(Number), last = new Date(y, mm, 0).getDate();
     days = Array.from({ length: last }, (_, i) => `${mo}-${pad(i + 1)}`).filter(d => gd.includes(dt(d).getDay()) && d <= today);
-    period = new Intl.DateTimeFormat(locale(), { month: 'long', year: 'numeric' }).format(new Date(y, mm - 1, 15)); }
+    period = new Intl.DateTimeFormat(locale(), { month: 'long', year: 'numeric' }).format(new Date(y, mm - 1, 15)); periodH = `${hijri(mo + '-01')} – ${hijri(`${mo}-${pad(last)}`)}`; }
   const st = groupStudents(g), tot = { present: 0, late: 0, absent: 0, excused: 0 };
   const rows = st.map((s, i) => {
     const c = { present: 0, late: 0, absent: 0, excused: 0 };
@@ -1120,8 +1120,8 @@ function attData(g, mode, ref) {
   const N = tot.present + tot.late + tot.absent + tot.excused;
   const tch = tById(g.teacherId) || (S.role === 'teacher' && g.teacherId === S.teacherId ? S.myTeacher : null);
   return {
-    rtl: getLang() === 'ar', inst: S.inst ? S.inst.name : '', title: t(mode === 'week' ? 'arWeekT' : 'arMonthT'), period,
-    sub: `${t('issued')}: ${fmt(today, { day: 'numeric', month: 'long', year: 'numeric' })}`,
+    rtl: getLang() === 'ar', inst: S.inst ? S.inst.name : '', title: t(mode === 'week' ? 'arWeekT' : 'arMonthT'), period, periodH,
+    sub: `${t('issued')}: ${fmt(today, { day: 'numeric', month: 'long', year: 'numeric' })} · ${hijri(today)}`,
     info: [[t(g.kind === 'class' ? 'arSubject' : 'arHalaqa'), gTitle(g)], [t('teacher'), tch ? tch.name : '—'], [t('arStudents'), String(st.length)], [t('arDays'), String(days.filter(d => d <= today).length)]],
     cols: { name: t('students'), days: days.map(d => ({ top: dayName(dt(d).getDay(), 'short'), bottom: mode === 'week' ? fmt(d, { day: 'numeric', month: 'short' }) : String(dt(d).getDate()) })), sums: [t('present'), t('late'), t('absent'), t('excused')], rate: t('presRate') },
     rows, total: { label: t('total'), sums: [tot.present, tot.late, tot.absent, tot.excused], rate: N ? Math.round((tot.present + tot.late) / N * 100) + '%' : '—' },
