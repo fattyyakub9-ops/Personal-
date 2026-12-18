@@ -168,10 +168,11 @@
     ],
     "count": "Once",
     "page": "p. 39",
-    "source": "Abu Dawud (5084)",
-    "grade": "Weak (ḍa‘īf) according to al-Albānī; graded ḥasan by ‘Abd al-Qādir and Shu‘ayb al-Arna’ūṭ",
-    "review": "ضعّفه الألباني (ضعيف أبي داود 5084)، وحسّنه الأرناؤوط.",
-    "weak": true
+    "source": "Abu Mālik al-Ashʿarī (may Allah be pleased with him); reported by Abu Dawud (5084), aṭ-Ṭabarānī (3/296) (3453), and ad-Daylamī in al-Firdaws (1842), with slight differences in wording",
+    "grade": "Shaykh Shuʿayb al-Arnaʾūṭ: “Its chain is ḥasan.” Takhrīj Zād al-Maʿād (2/340)",
+    "review": "",
+    "weak": false,
+    "grade_short": "Shaykh Shuʿayb al-Arnaʾūṭ: “Its chain is ḥasan.” Takhrīj Zād al-Maʿād (2/340)"
   },
   {
     "id": 9,
