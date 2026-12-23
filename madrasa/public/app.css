@@ -577,6 +577,21 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
 .arprev{border:1px solid var(--line);border-radius:12px;overflow:auto;max-height:52vh;background:#fff;min-height:120px;display:grid;place-items:center;margin:8px 0}
 .arprev img{display:block;width:100%;height:auto;min-width:520px}
 @media (min-width:700px){.sheet:has(.arep){width:min(900px,94vw)}}
+/* start-here checklist */
+.onb{border:1px solid color-mix(in srgb,var(--em) 25%,var(--line));background:linear-gradient(180deg,color-mix(in srgb,var(--em3) 55%,transparent),transparent 120px)}
+.onbhead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.onbhead .meta{margin:2px 0 0}
+.onbbar{height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin:12px 0 4px}
+.onbbar i{display:block;height:100%;background:linear-gradient(90deg,var(--em),var(--gold,#c9a24b));border-radius:99px;transition:width .4s}
+.onbl{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px}
+.onbl li{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border-radius:12px;border:1px solid transparent}
+.onbl li.cur{border-color:color-mix(in srgb,var(--em) 35%,var(--line));background:var(--card,#fff);box-shadow:0 2px 10px rgba(0,0,0,.05)}
+.onbl li.done b{color:var(--mute);text-decoration:line-through;font-weight:500}
+.onbn{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--em3);color:var(--em);font-weight:700;font-size:14px}
+.onbl li.done .onbn{background:var(--em);color:#fff}
+.onbl li.cur .onbn{background:var(--em);color:#fff;box-shadow:0 0 0 4px color-mix(in srgb,var(--em) 18%,transparent)}
+.onbl p{margin:4px 0 8px;color:var(--mute);font-size:14px;line-height:1.6}
+.onbact{display:flex;flex-wrap:wrap;gap:8px}
 /* ───────────── public homepage ───────────── */
 .ld{--night:#05211a;--night2:#0b3d2e;--goldl:#e7c46e;--cream:#f8f6f0;--ldcard:#fff;--ldink:#10231c;--ldmute:#55685f;--ldline:#e5e2d8;
   background:var(--cream);color:var(--ldink);overflow-x:clip}
