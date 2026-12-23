@@ -436,6 +436,27 @@ function trendChart() {
      return `<g><rect x="${x}" y="${H - h}" width="${bw}" height="${Math.max(h, 2)}" rx="6" class="bar ${d === td ? 'today' : ''}"><title>${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}: ${c.rate == null ? '—' : v + '%'}</title></rect><text x="${x + bw / 2}" y="${H - h - 6}" text-anchor="middle" class="bv">${c.rate == null ? '' : v}</text><text x="${x + bw / 2}" y="${H + 16}" text-anchor="middle" class="bx">${dayName(dt(d).getDay(), 'short')}</text><text x="${x + bw / 2}" y="${H + 30}" text-anchor="middle" class="bx2">${dt(d).getDate()}</text></g>`; }).join('')}</svg>`;
 }
 const welcome = (title, sub, extra = '') => `<section class="welcome"><div class="wtext"><small>${fmt(todayIso(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${hijri(todayIso())}</small><h2>${title}</h2><p>${sub}</p></div>${extra}</section>`;
+/* director: "start here" checklist (progress kept per institution on this device) */
+const obKey = () => 'ob:' + S.instId;
+const obGet = () => { try { return JSON.parse(localStorage.getItem(obKey()) || '{}'); } catch (e) { return {}; } };
+const obSet = k => { const o = obGet(); o[k] = 1; try { localStorage.setItem(obKey(), JSON.stringify(o)); } catch (e) {} };
+function onboard() {
+  const o = obGet(); if (o.hide) return '';
+  const used = S.sessions.some(x => x.teacherId && Object.keys(x.marks || {}).length);
+  const steps = [
+    { k: 'settings', ok: !!o.settings || S.teachers.length > 0, go: `<button class="btn sm" data-act="tab" data-v="settings">${t('obOpen')}</button><button class="btn sm light" data-act="obMark" data-v="settings">${ic('check', 16)} ${t('obFine')}</button>` },
+    { k: 'teachers', ok: S.teachers.length > 0, go: `<button class="btn sm primary" data-act="teacherForm">${t('obAddT')}</button>` },
+    { k: 'groups', ok: S.groups.length > 0, go: `<button class="btn sm primary" data-act="tab" data-v="groups">${t('obOpen')}</button>` },
+    { k: 'students', ok: S.students.length > 0, go: `<button class="btn sm primary" data-act="importForm">${ic('up', 16)} ${t('impBtn')}</button><button class="btn sm" data-act="tab" data-v="students">${t('obOpen')}</button>` },
+    { k: 'assign', ok: S.groups.some(g => (g.studentIds || []).length), go: `<button class="btn sm primary" data-act="tab" data-v="groups">${t('obOpen')}</button>` },
+    { k: 'codes', ok: !!o.codes || used, go: `<button class="btn sm" data-act="tab" data-v="teachers">${t('obOpen')}</button><button class="btn sm light" data-act="obMark" data-v="codes">${ic('check', 16)} ${t('obSent')}</button>` },
+  ];
+  const n = steps.filter(x => x.ok).length; if (n === steps.length) return '';
+  const cur = steps.findIndex(x => !x.ok);
+  return `<section class="card onb"><div class="onbhead"><div><h3 class="h3">${t('startHere')}</h3><p class="meta">${t('obLead')}</p></div><button class="btn sm ghost" data-act="obHide">${t('obHide')}</button></div>
+   <div class="onbbar"><i style="width:${Math.round(n / steps.length * 100)}%"></i></div><small class="meta">${t('obProg', { n, m: steps.length })}</small>
+   <ol class="onbl">${steps.map((x, i) => `<li class="${x.ok ? 'done' : i === cur ? 'cur' : ''}"><span class="onbn">${x.ok ? ic('check', 16) : i + 1}</span><div class="grow"><b>${t('ob_' + x.k)}</b>${i === cur ? `<p>${t('ob_' + x.k + 'H')}</p><div class="onbact">${x.go}</div>` : ''}</div></li>`).join('')}</ol></section>`;
+}
 function vDash() {
   const banner = subBanner();
   const st = activeStudents(), td = todayIso(), dow = dt(td).getDay();
@@ -444,15 +465,11 @@ function vDash() {
   const ym = td.slice(0, 7), month = tally(S.sessions.filter(x => x.date.slice(0, 7) === ym).flatMap(x => Object.values(x.marks || {})));
   const tch = S.teachers.filter(x => x.active !== false);
   const kpi = (n, l, sub, ico, cls) => `<div class="kpi ${cls}"><div class="kic">${ic(ico, 22)}</div><div><b>${n}</b><span>${l}</span>${sub ? `<small>${sub}</small>` : ''}</div></div>`;
-  const fresh = !S.students.length || !S.teachers.length || !S.groups.length;
   const name = S.me && S.me.name ? S.me.name : '';
   const lastOf = x => { const d = S.sessions.filter(z => z.teacherId === x.id && Object.keys(z.marks || {}).length).map(z => z.date).sort().pop(); return d; };
   return banner + welcome(esc(t('salamName', { name: name ? (getLang() === 'ar' ? '، ' : ', ') + '\u0001' : '' })).replace('\u0001', `<bdi>${esc(name)}</bdi>`), esc(t('dashLead', { inst: '\u0001' })).replace('\u0001', `<bdi>${esc(S.inst.name)}</bdi>`),
     `<div class="codebox"><span>${t('instCodeIs')}</span><b class="code" dir="ltr">${esc(S.inst.code)}</b><button class="btn light sm" data-act="copy" data-v="${esc(S.inst.code)}">${ic('copy', 16)} ${t('copy')}</button><small>${t('instCodeHint')}</small></div>`)
-  + `${fresh ? `<section class="card"><h3 class="h3">${t('startHere')}</h3><ol class="steps">
-    <li class="${S.students.length ? 'done' : ''}"><button data-act="tab" data-v="students">${t('step1')}</button></li>
-    <li class="${S.teachers.length ? 'done' : ''}"><button data-act="tab" data-v="teachers">${t('step2')}</button></li>
-    <li class="${S.groups.length ? 'done' : ''}"><button data-act="tab" data-v="groups">${t('step3')}</button></li></ol></section>` : ''}
+  + `${onboard()}
   <div class="kpis">${kpi(st.length, t('dashStudents'), t('levelsCount', { n: levels().length }), 'users', 'k1')}${kpi(tch.length, t('dashTeachers'), t('staffCount', { n: S.staff.filter(x => x.active !== false).length }), 'teacher', 'k2')}${kpi(S.groups.filter(g => g.kind === 'halaqa').length, t('dashHalaqas'), t('todayCount', { n: todays.filter(g => g.kind === 'halaqa').length }), 'book', 'k3')}${kpi(S.groups.filter(g => g.kind === 'class').length, t('dashClasses'), t('todayCount', { n: todays.filter(g => g.kind === 'class').length }), 'cal', 'k4')}</div>
   <div class="dgrid">
    <section class="card span2"><div class="chead"><h3 class="h3">${t('trendTitle')}</h3><span class="pill ok">${t('thisMonth')}: ${month.rate == null ? '—' : month.rate + '%'}</span></div>${trendChart()}</section>
@@ -1240,7 +1257,7 @@ const openSheet = sh => { S.err = ''; S.sheet = sh; S.sheetKey = null; render();
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const a = el.dataset.act, v = el.dataset.v;
-  if (el.tagName === 'A') return;
+  if (el.tagName === 'A') { if (S.sheet && S.sheet.k === 'cred' && !S.sheet.c.student) obSet('codes'); return; }
   e.preventDefault();
   try {
     switch (a) {
@@ -1251,7 +1268,7 @@ document.addEventListener('click', async e => {
       case 'ldScroll': case 'ldSlide': case 'ldPause': landingAct(a, v); break;
       case 'signOut': stop(); S.sheet = null; try { localStorage.removeItem('instId'); } catch (x) {} await signOut(auth); break;
       case 'tab': S.tab = v; S.gid = null; S.sheet = null; S.err = ''; render(); scrollTo(0, 0); break;
-      case 'copy': try { await navigator.clipboard.writeText(v); toast(t('copied')); } catch (x) { toast(v); } break;
+      case 'copy': if (S.sheet && S.sheet.k === 'cred' && !S.sheet.c.student) obSet('codes'); try { await navigator.clipboard.writeText(v); toast(t('copied')); } catch (x) { toast(v); } break;
       case 'closeSheet': S.sheet = null; S.err = ''; render(); break;
       case 'forgot': { const em = document.querySelector('[data-form=dirLogin] [name=email]').value.trim(); if (!em) { S.err = t('email') + ' — ' + t('required'); render(); break; } await sendPasswordResetEmail(auth, em).catch(() => {}); S.err = ''; toast(t('resetSent')); break; }
       case 'approve': el.disabled = true; await approve(v); break;
@@ -1268,6 +1285,8 @@ document.addEventListener('click', async e => {
       case 'attRep': openSheet({ k: 'attRep', gid: v, mode: 'week', ref: S.day || todayIso() }); break;
       case 'arStep': { const sh = S.sheet; sh.ref = sh.mode === 'week' ? addDays(sh.ref, 7 * +v) : addMonths(sh.ref.slice(0, 7) + '-01', +v); S.sheet = { ...sh }; render(); break; }
       case 'arDl': { el.disabled = true; try { await attDownload(v); } catch (x) { console.error(x); toast(t('arFail')); } el.disabled = false; break; }
+      case 'obMark': obSet(v); render(); break;
+      case 'obHide': if (confirm(t('obHideQ'))) { obSet('hide'); render(); } break;
       case 'importForm': S.imp = null; openSheet({ k: 'import' }); break;
       case 'impTemplate': impTemplate(); break;
       case 'impReset': S.imp = null; render(); break;
@@ -1359,7 +1378,7 @@ document.addEventListener('submit', async e => {
     else if (k === 'teacher') { S.busy = true; await saveTeacher(f, f.dataset.id); S.sheetKey = null; }
     else if (k === 'group') await saveGroup(f, f.dataset.id, f.dataset.kind);
     else if (k === 'staff') await saveStaff(f, f.dataset.id);
-    else if (k === 'inst') { await updateDoc(doc(db, 'institutions', S.instId), { name: v.name.trim(), workDays: new FormData(f).getAll('wd').map(Number), weekStart: +v.weekStart }); toast(t('saved')); }
+    else if (k === 'inst') { obSet('settings'); await updateDoc(doc(db, 'institutions', S.instId), { name: v.name.trim(), workDays: new FormData(f).getAll('wd').map(Number), weekStart: +v.weekStart }); toast(t('saved')); }
     else if (k === 'pass') { await updatePassword(auth.currentUser, v.password); f.reset(); toast(t('passChanged')); }
     else if (k === 'slot') {
       const g = gById(S.gid), m = { status: v.status || 'present' };
