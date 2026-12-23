@@ -139,17 +139,18 @@
     "transliteration": "Raḍītu billāhi Rabbā, wa bil-Islāmi dīnā, wa bi-Muḥammadin ﷺ Nabiyyā.",
     "meaning": "I am pleased with Allah as my Lord, with Islam as my religion, and with Muhammad ﷺ as my Prophet.",
     "note": "",
-    "virtue": "The Prophet ﷺ said: “Whoever says it, Paradise becomes obligatory for him.”",
+    "virtue": "Abu Sallām said: A man passed by in the mosque of Ḥimṣ, and they said: “This man served the Prophet ﷺ.” So I went to him and said: “Narrate to me a hadith you heard from the Messenger of Allah ﷺ, not passed on between you and him by other men.” He said: The Messenger of Allah ﷺ said: “There is no Muslim servant who says in the morning and in the evening three times: ‘I am pleased with Allah as Lord, with Islam as religion, and with Muhammad ﷺ as Prophet,’ except that it will be a right upon Allah to please him on the Day of Resurrection.”",
     "when": [
-      "In the morning.",
-      "In the evening."
+      "Three times in the morning.",
+      "Three times in the evening."
     ],
-    "count": "",
+    "count": "3 times",
     "page": "p. 38",
-    "source": "Abu Dawud (1529)",
-    "grade": "Ṣaḥīḥ according to al-Albānī",
-    "review": "ملفك لم يذكر عدد المرات، وفي حصن المسلم: 3 مرات، وفضلها هناك من حديث آخر: «كان حقاً على الله أن يرضيه يوم القيامة»، وقد ضعّفه الألباني. أما «وجبت له الجنة» التي في ملفك فصحيحة (أبو داود 1529).",
-    "weak": false
+    "source": "Imam Aḥmad in al-Musnad (vol. 31, p. 302, no. 18967)",
+    "grade": "Shaykh Shuʿayb al-Arnaʾūṭ: “A ṣaḥīḥ hadith by virtue of other narrations (ṣaḥīḥ li-ghayrih), and this chain is weak.”",
+    "review": "",
+    "weak": false,
+    "grade_short": "Shaykh Shuʿayb al-Arnaʾūṭ: “A ṣaḥīḥ hadith by virtue of other narrations (ṣaḥīḥ li-ghayrih), and this chain is weak.”"
   },
   {
     "id": 8,
@@ -167,10 +168,11 @@
     ],
     "count": "Once",
     "page": "p. 39",
-    "source": "Abu Dawud (5084)",
-    "grade": "Weak (ḍa‘īf) according to al-Albānī; graded ḥasan by ‘Abd al-Qādir and Shu‘ayb al-Arna’ūṭ",
-    "review": "ضعّفه الألباني (ضعيف أبي داود 5084)، وحسّنه الأرناؤوط.",
-    "weak": true
+    "source": "Abu Mālik al-Ashʿarī (may Allah be pleased with him); reported by Abu Dawud (5084), aṭ-Ṭabarānī (3/296) (3453), and ad-Daylamī in al-Firdaws (1842), with slight differences in wording",
+    "grade": "Shaykh Shuʿayb al-Arnaʾūṭ: “Its chain is ḥasan.” Takhrīj Zād al-Maʿād (2/340)",
+    "review": "",
+    "weak": false,
+    "grade_short": "Shaykh Shuʿayb al-Arnaʾūṭ: “Its chain is ḥasan.” Takhrīj Zād al-Maʿād (2/340)"
   },
   {
     "id": 9,
@@ -188,10 +190,11 @@
     ],
     "count": "Once",
     "page": "pp. 39–40",
-    "source": "Ahmad (15360)",
-    "grade": "Ṣaḥīḥ according to al-Albānī",
+    "source": "ʿAbd ar-Raḥmān ibn Abzā (may Allah be pleased with him)",
+    "grade": "Al-Albānī: Ṣaḥīḥ — as-Silsilah aṣ-Ṣaḥīḥah (2989)",
     "review": "",
-    "weak": false
+    "weak": false,
+    "grade_short": "Al-Albānī: Ṣaḥīḥ — as-Silsilah aṣ-Ṣaḥīḥah (2989)"
   },
   {
     "id": 10,
