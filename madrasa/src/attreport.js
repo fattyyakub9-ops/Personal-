@@ -134,3 +134,70 @@ export async function attPdf(D) {
   put(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
   return new Blob(parts, { type: 'application/pdf' });
 }
+
+// A general report: same header band, info lines, then a table of text cells; a cell may be { st, label } for a coloured status.
+// R = { rtl, inst, title, sub, period, periodH, info: [[label, value]], heads: [..], rows: [[cell]], summary: [[status, text]], footer }
+export async function drawTable(R) {
+  try { await Promise.all([document.fonts.load(`400 14px ${FONT}`), document.fonts.load(`700 14px ${FONT}`)]); } catch (e) { /* system font */ }
+  const S = 2, P = 36, rowH = 40, headH = 44, bandH = R.periodH ? 130 : 112, infoH = 30 * Math.ceil(R.info.length / 2) + 18;
+  const m = document.createElement('canvas').getContext('2d');
+  const tw = (s, f) => { m.font = f; return m.measureText(s).width; };
+  const txt = c => typeof c === 'object' ? c.label : String(c);
+  const widths = R.heads.map((h, i) => i === 0 ? 40 : Math.min(260, Math.max(tw(h, `700 13px ${FONT}`) + 24, ...R.rows.map(r => tw(txt(r[i]), `400 14px ${FONT}`) + (typeof r[i] === 'object' ? 34 : 24)))));
+  let tableW = widths.reduce((a, b) => a + b, 0);
+  const W = Math.max(780, tableW + P * 2);
+  if (tableW < W - P * 2) { const extra = (W - P * 2 - tableW) / (widths.length - 1); for (let i = 1; i < widths.length; i++) widths[i] += extra; tableW = W - P * 2; }
+  const H = bandH + infoH + 20 + headH + rowH * R.rows.length + 120;
+  const cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S;
+  const x = cv.getContext('2d'); x.scale(S, S); x.direction = R.rtl ? 'rtl' : 'ltr'; x.textBaseline = 'middle';
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+  const g = x.createLinearGradient(0, 0, W, bandH); g.addColorStop(0, '#0b3d2e'); g.addColorStop(1, '#145c45'); x.fillStyle = g; x.fillRect(0, 0, W, bandH);
+  x.fillStyle = C.gold; x.fillRect(0, bandH - 4, W, 4);
+  const sx = R.rtl ? W - P : P, ex = R.rtl ? P : W - P, start = R.rtl ? 'right' : 'left', end = R.rtl ? 'left' : 'right';
+  x.textAlign = start; x.fillStyle = '#fff'; x.font = `700 26px ${FONT}`; x.fillText(R.inst, sx, 38);
+  x.fillStyle = C.gold; x.font = `700 17px ${FONT}`; x.fillText(R.title, sx, 74);
+  x.textAlign = end; x.fillStyle = 'rgba(255,255,255,.85)'; x.font = `400 13px ${FONT}`; x.fillText(R.sub, ex, 38);
+  x.fillStyle = '#fff'; x.font = `700 15px ${FONT}`; x.fillText(R.period, ex, 74);
+  if (R.periodH) { x.fillStyle = C.gold; x.font = `700 14px ${FONT}`; x.fillText(R.periodH, ex, 100); }
+  let y = bandH + 26;
+  R.info.forEach(([l, v], i) => {
+    const col = i % 2, cy = y + Math.floor(i / 2) * 30, cxp = col === 0 ? sx : (R.rtl ? W / 2 - 10 : W / 2 + 10);
+    x.textAlign = start; x.fillStyle = C.mute; x.font = `400 14px ${FONT}`; const lw = x.measureText(l + ': ').width;
+    x.fillText(l + ': ', cxp, cy); x.fillStyle = C.ink; x.font = `700 14px ${FONT}`;
+    let vv = String(v); const room = W / 2 - P - lw - 20; while (vv.length > 3 && x.measureText(vv).width > room) vv = vv.slice(0, -2);
+    x.fillText(vv === String(v) ? vv : vv + '…', R.rtl ? cxp - lw : cxp + lw, cy);
+  });
+  y = bandH + infoH + 10;
+  const left = (W - tableW) / 2, cx = []; let acc = 0;
+  widths.forEach(w => { cx.push([R.rtl ? left + tableW - acc - w : left + acc, w]); acc += w; });
+  const fit = (s, w, f) => { x.font = f; if (x.measureText(s).width <= w) return s; while (s.length > 1 && x.measureText(s + '…').width > w) s = s.slice(0, -1); return s + '…'; };
+  const put = (i, s, cy, f, col, center) => { const [a, w] = cx[i]; x.fillStyle = col; x.textAlign = center ? 'center' : start; x.fillText(fit(s, w - 20, f), center ? a + w / 2 : (R.rtl ? a + w - 10 : a + 10), cy); };
+  x.fillStyle = '#eef4f0'; rr(x, left, y, tableW, headH, 10); x.fill();
+  R.heads.forEach((h, i) => put(i, h, y + headH / 2, `700 13px ${FONT}`, C.ink, i === 0));
+  y += headH;
+  const rowTops = [];
+  R.rows.forEach((r, k) => {
+    rowTops.push(y);
+    if (k % 2) { x.fillStyle = C.stripe; x.fillRect(left, y, tableW, rowH); }
+    const cy = y + rowH / 2;
+    r.forEach((c, i) => {
+      if (typeof c === 'object') {
+        const [a, w] = cx[i], [bg, fg] = C[c.st] || ['#eee', '#555']; x.font = `700 13px ${FONT}`;
+        const pw = Math.min(w - 16, x.measureText(c.label).width + 22), px = R.rtl ? a + w - 10 - pw : a + 10;
+        x.fillStyle = bg; rr(x, px, cy - 13, pw, 26, 13); x.fill(); x.fillStyle = fg; x.textAlign = 'center'; x.fillText(c.label, px + pw / 2, cy + 1);
+      } else put(i, c, cy, i === 0 ? `700 13px ${FONT}` : `${i === 1 ? 700 : 400} 14px ${FONT}`, i === 0 ? C.mute : (c === '—' ? '#a7b4ad' : C.ink), i === 0);
+    });
+    x.strokeStyle = C.line; x.lineWidth = 1; x.beginPath(); x.moveTo(left, y + rowH); x.lineTo(left + tableW, y + rowH); x.stroke();
+    y += rowH;
+  });
+  y += 30; rowTops.push(y - 10);
+  let lx = sx;
+  (R.summary || []).forEach(([st, label]) => {
+    const [bg, fg] = C[st]; x.font = `700 13px ${FONT}`; const w = x.measureText(label).width + 24, bx = R.rtl ? lx - w : lx;
+    x.fillStyle = bg; rr(x, bx, y - 14, w, 28, 14); x.fill(); x.fillStyle = fg; x.textAlign = 'center'; x.fillText(label, bx + w / 2, y + 1);
+    lx = R.rtl ? bx - 10 : bx + w + 10;
+  });
+  y += 40;
+  x.textAlign = 'center'; x.fillStyle = '#9aa8a1'; x.font = `400 12px ${FONT}`; x.fillText(R.footer, W / 2, y);
+  return { cv, W, H: y + 24, S, rowTops };
+}

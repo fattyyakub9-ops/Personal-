@@ -1,7 +1,7 @@
 // Keeps the app's own files on the device so it opens without internet.
 // Pages and code: network first (short wait), then the saved copy. Fonts and icons: saved copy first.
-const C = 'madrasa-my016fti';
-self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(['./', 'app.js?v=my016fti', 'app.css?v=my016fti', 'manifest.webmanifest', 'icon.svg', 'icon-192.png'])).then(() => self.skipWaiting())); });
+const C = 'madrasa-my1s6abe';
+self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(['./', 'app.js?v=my1s6abe', 'app.css?v=my1s6abe', 'manifest.webmanifest', 'icon.svg', 'icon-192.png'])).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 const put = (req, res) => { if (res && (res.ok || res.type === 'opaque')) { const cp = res.clone(); caches.open(C).then(c => c.put(req, cp)); } return res; };
 self.addEventListener('fetch', e => {

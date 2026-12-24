@@ -4,7 +4,7 @@ import { vLanding, initLanding, stopLanding, landingAct } from './landing.js';
 import { SUR, AY } from './quran.js';
 import { makeXlsx, readXlsx, readCsv } from './xlsx.js';
 import { vPrivacy, CONTACT_EMAIL } from './privacy.js';
-import { drawAtt, attPng, attPdf } from './attreport.js';
+import { drawAtt, drawTable, attPng, attPdf } from './attreport.js';
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail, updatePassword } from 'firebase/auth';
 import { getDocs, waitForPendingWrites, doc, getDoc, setDoc as _setDoc, updateDoc as _updateDoc, collection, query, where, onSnapshot, writeBatch as _writeBatch, deleteField } from 'firebase/firestore';
 
@@ -527,18 +527,58 @@ function sheetStudentForm(id) {
    ${s ? field(t('enrollStatus'), `<select name="status">${[['active', 'stActive'], ['inactive', 'stInactive'], ['left', 'stLeft']].map(([v, k]) => `<option value="${v}" ${d.status === v ? 'selected' : ''}>${t(k)}</option>`).join('')}</select>`) : ''}
    <div class="acts"><button class="btn primary">${ic('check', 18)} ${t('save')}</button><button type="button" class="btn" data-act="closeSheet">${t('cancel')}</button></div></form>`;
 }
+/* student attendance history: one month as a table, printable as image / PDF */
+const GRL = g => g ? t((GR.find(x => x[0] === g) || [])[1] || '') : '';
+function stuHist(s, mo) {
+  const id = s.id, all = S.sessions.filter(x => x.marks && x.marks[id]);
+  mo = mo || todayIso().slice(0, 7);
+  const recs = all.filter(x => x.date.slice(0, 7) === mo).sort((a, b) => a.date.localeCompare(b.date));
+  const c = { present: 0, late: 0, absent: 0, excused: 0 }; recs.forEach(x => { const m = x.marks[id]; if (c[m.status] != null) c[m.status]++; });
+  const multi = new Set(recs.map(x => x.groupId)).size > 1;
+  const rows = recs.map(x => { const m = x.marks[id], g = gById(x.groupId), h = m.hifz;
+    return { date: x.date, day: fmt(x.date, { weekday: 'long' }), dm: fmt(x.date, { day: 'numeric', month: 'short' }), group: g ? gTitle(g) : '', st: m.status,
+      hifz: h && h.surah ? `${SUR[h.surah - 1]} ${h.from || ''}–${h.to || ''}` : '', review: m.review || '', grade: GRL(m.grade), note: m.reason || '' }; });
+  const has = k => rows.some(r => r[k]);
+  const cols = [['day', 'dayCol'], ...(multi ? [['group', 'stGroupCol']] : []), ['st', 'stStatus'], ...['hifz', 'review', 'grade', 'note'].filter(has).map(k => [k, { hifz: 'hifz', review: 'review', grade: 'assessment', note: 'stNote' }[k]])];
+  return { mo, rows, c, cols, rate: rateOf(recs.map(x => x.marks[id])), rateAll: rateOf(all.map(x => x.marks[id])), minMo: addDays(todayIso(), -150).slice(0, 7) };
+}
+const hMonths = mo => { try { const last = new Date(+mo.slice(0, 4), +mo.slice(5, 7), 0).getDate(), lc = getLang() === 'ar' ? 'ar-u-ca-islamic-umalqura-nu-latn' : getLang() + '-u-ca-islamic-umalqura';
+  const f = d => new Intl.DateTimeFormat(lc, { month: 'long', year: 'numeric' }).format(dt(d)), a = f(mo + '-01'), b = f(mo + '-' + last), am = new Intl.DateTimeFormat(lc, { month: 'long' }).format(dt(mo + '-01'));
+  return a === b ? a : am + ' – ' + b; } catch (e) { return ''; } };
+function stuHistHtml(s, mo) {
+  const H = stuHist(s, mo), first = new Date(H.mo + '-01T12:00:00');
+  const cell = (r, k) => k === 'day' ? `<b>${esc(r.day)}</b><small>${esc(r.dm)}</small>` : k === 'st' ? pill(t(r.st), r.st) : esc(r[k]) || '<span class="mute">—</span>';
+  const nav = `<div class="monav"><button class="btn sm ghost" data-act="shMo" data-v="-1" ${H.mo <= H.minMo ? 'disabled' : ''} aria-label="‹">${getLang() === 'ar' ? '›' : '‹'}</button><b>${fmt(H.mo + '-01', { month: 'long', year: 'numeric' })}<small>${hMonths(H.mo)}</small></b><button class="btn sm ghost" data-act="shMo" data-v="1" ${H.mo >= todayIso().slice(0, 7) ? 'disabled' : ''} aria-label="›">${getLang() === 'ar' ? '‹' : '›'}</button></div>`;
+  return `<div class="chead"><h3 class="h3">${t('studentHistory')}</h3><div class="btnrow"><button class="btn sm primary" data-act="stuRep" data-v="pdf" ${H.rows.length ? '' : 'disabled'}>${ic('dl', 16)} PDF</button><button class="btn sm" data-act="stuRep" data-v="png" ${H.rows.length ? '' : 'disabled'}>${ic('dl', 16)} ${t('arPng')}</button></div></div>
+   ${nav}
+   <div class="rates"><span>${t('thisMonthRate')}: <b>${H.rate}</b></span><span>${t('presRate')}: <b>${H.rateAll}</b></span></div>
+   <div class="legend">${['present', 'late', 'absent', 'excused'].map(k => `<span><i class="dot ${k}"></i>${t(k)} <b>${H.c[k]}</b></span>`).join('')}</div>
+   ${H.rows.length ? `<div class="shwrap"><table class="sht"><thead><tr><th>#</th>${H.cols.map(([, l]) => `<th>${t(l)}</th>`).join('')}</tr></thead><tbody>${H.rows.map((r, i) => `<tr><td class="num">${i + 1}</td>${H.cols.map(([k]) => `<td class="c-${k}">${cell(r, k)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : `<p class="note">${t('noRecMonth')}</p>`}`;
+}
+async function stuReport(kind) {
+  const s = sById(S.sheet.id), H = stuHist(s, S.sheet.mo), last = new Date(+H.mo.slice(0, 4), +H.mo.slice(5, 7), 0).getDate();
+  const gs = (s.groupIds || []).map(gById).filter(Boolean).map(gTitle).join('، ');
+  const R = { rtl: getLang() === 'ar', inst: S.inst.name, title: t('stuRepTitle'), sub: `${t('issued')}: ${fmt(todayIso(), { dateStyle: 'long' })} · ${hijri(todayIso())}`,
+    period: fmt(H.mo + '-01', { month: 'long', year: 'numeric' }), periodH: `${hijri(H.mo + '-01')} – ${hijri(H.mo + '-' + String(last).padStart(2, '0'))}`,
+    info: [[t('fullName'), s.name], [t('studentNo'), s.regNo || '—'], [t('currentLevel'), s.level || '—'], [t('groupsOfStudent'), gs || '—'], [t('thisMonthRate'), H.rate], [t('presRate'), H.rateAll]],
+    heads: ['#', ...H.cols.map(([, l]) => t(l))],
+    rows: H.rows.map((r, i) => [String(i + 1), ...H.cols.map(([k]) => k === 'day' ? `${r.day} ${r.dm}` : k === 'st' ? { st: r.st, label: t(r.st) } : r[k] || '—')]),
+    summary: ['present', 'late', 'absent', 'excused'].map(k => [k, `${t(k)}: ${H.c[k]}`]),
+    footer: t('app') + ' · \u2066fattyyakub9-ops.github.io/Personal-\u2069' };
+  const D = await drawTable(R), blob = kind === 'pdf' ? await attPdf(D) : await attPng(D);
+  const name = `student-${(s.regNo || s.id).replace(/[^\w-]/g, '')}-${H.mo}.${kind === 'pdf' ? 'pdf' : 'png'}`;
+  const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 4000);
+  toast(t('arSaved'));
+}
 function sheetStudentView(id) {
   const s = sById(id); if (!s) return '';
   const gs = (s.groupIds || []).map(gById).filter(Boolean);
-  const marks = S.sessions.filter(x => x.marks && x.marks[id]).sort((a, b) => b.date.localeCompare(a.date));
-  const c = { present: 0, late: 0, absent: 0, excused: 0 }; marks.forEach(x => { const m = x.marks[id]; if (c[m.status] != null) c[m.status]++; });
   const acc = s.uid ? `<div class="kv"><span>${t('studentAccount')}</span><b>${s.loginActive === false ? pill(t('loginStopped'), 'absent') : pill(t('loginActive'), 'present')}</b></div>
      <div class="acts sub"><button class="btn sm" data-act="studentLogin" data-v="${id}">${ic('key', 16)} ${t('resetPassword')}</button><button class="btn sm ${s.loginActive === false ? '' : 'danger'}" data-act="toggleStudentLogin" data-v="${id}">${s.loginActive === false ? t('activate') : t('stopLogin')}</button></div>`
     : `<p class="note">${t('studentAccountHint')}</p><button class="btn sm primary" data-act="studentLogin" data-v="${id}">${ic('key', 16)} ${t('createLogin')}</button>`;
   return `${profileHtml(s)}
    <h3 class="h3">${t('studentAccount')}</h3>${acc}
-   <h3 class="h3">${t('studentHistory')}</h3><div class="rates"><span>${t('presRate')}: <b>${rateOf(marks.map(x => x.marks[id]))}</b></span><span>${t('thisMonth')}: <b>${rateOf(marks.filter(x => x.date.slice(0, 7) === todayIso().slice(0, 7)).map(x => x.marks[id]))}</b></span></div><div class="legend">${['present', 'late', 'absent', 'excused'].map(k => `<span><i class="dot ${k}"></i>${t(k)} <b>${c[k]}</b></span>`).join('')}</div>
-   ${marks.length ? `<div class="hist">${marks.slice(0, 12).map(x => { const m = x.marks[id], g = gById(x.groupId); return `<div class="hrow"><span class="mk ${m.status}">${markSym(m.status)}</span><span class="grow">${fmt(x.date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${esc(g ? gTitle(g) : '')}${m.hifz && m.hifz.surah ? ` · ${SUR[m.hifz.surah - 1]} ${esc(m.hifz.from)}–${esc(m.hifz.to)}` : ''}${m.grade ? ' · ' + t(GR.find(x => x[0] === m.grade)?.[1] || '') : ''}${m.reason ? ' · ' + esc(m.reason) : ''}</span></div>`; }).join('')}</div>` : ''}
+   ${stuHistHtml(s, S.sheet.mo)}
    <div class="acts"><button class="btn primary" data-act="studentForm" data-v="${id}">${t('edit')}</button><button class="btn" data-act="closeSheet">${t('close')}</button></div>`;
 }
 async function saveStudent(f, id) {
@@ -1283,6 +1323,8 @@ document.addEventListener('click', async e => {
       case 'flevel': S.flevel = v; render(); break;
       case 'studentForm': openSheet({ k: 'studentForm', id: v || null }); break;
       case 'attRep': openSheet({ k: 'attRep', gid: v, mode: 'week', ref: S.day || todayIso() }); break;
+      case 'shMo': { const sh = S.sheet, mo = addMonths((sh.mo || todayIso().slice(0, 7)) + '-01', +v).slice(0, 7); S.sheet = { ...sh, mo }; render(); break; }
+      case 'stuRep': el.disabled = true; try { await stuReport(v); } catch (x) { console.error(x); toast(t('arFail')); } el.disabled = false; break;
       case 'arStep': { const sh = S.sheet; sh.ref = sh.mode === 'week' ? addDays(sh.ref, 7 * +v) : addMonths(sh.ref.slice(0, 7) + '-01', +v); S.sheet = { ...sh }; render(); break; }
       case 'arDl': { el.disabled = true; try { await attDownload(v); } catch (x) { console.error(x); toast(t('arFail')); } el.disabled = false; break; }
       case 'obMark': obSet(v); render(); break;

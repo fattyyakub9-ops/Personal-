@@ -592,6 +592,21 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
 .onbl li.cur .onbn{background:var(--em);color:#fff;box-shadow:0 0 0 4px color-mix(in srgb,var(--em) 18%,transparent)}
 .onbl p{margin:4px 0 8px;color:var(--mute);font-size:14px;line-height:1.6}
 .onbact{display:flex;flex-wrap:wrap;gap:8px}
+/* student history table */
+.monav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 10px;padding:6px;border:1px solid var(--line);border-radius:12px}
+.monav b{display:flex;flex-direction:column;align-items:center;font-size:15px}.monav b small{font-weight:400;color:var(--mute);font-size:12px}
+.monav .btn{min-width:40px;font-size:20px;line-height:1}
+.shwrap{overflow-x:auto;margin-top:10px;border:1px solid var(--line);border-radius:12px}
+.sht{width:100%;border-collapse:collapse;font-size:14px}
+.sht th{background:var(--em3);color:var(--ink,#14251d);font-weight:700;text-align:start;padding:9px 10px;white-space:nowrap;font-size:13px}
+.sht td{padding:8px 10px;border-top:1px solid var(--line);vertical-align:middle}
+.sht tbody tr:nth-child(even){background:color-mix(in srgb,var(--em3) 35%,transparent)}
+.sht td.num{color:var(--mute);font-weight:700;width:1%;text-align:center}
+.sht td.c-day{white-space:nowrap}.sht td.c-day b{display:block;font-size:14px}.sht td.c-day small{color:var(--mute);font-size:12px}
+.sht td.c-st,.sht td.c-hifz{white-space:nowrap}
+.sht .mute{color:var(--mute)}
+.sheet .chead+.monav{margin-top:4px}.sheet .acts.sub+.chead{margin-top:18px}
+.sht td.c-group,.sht td.c-review,.sht td.c-grade{white-space:nowrap}
 /* ───────────── public homepage ───────────── */
 .ld{--night:#05211a;--night2:#0b3d2e;--goldl:#e7c46e;--cream:#f8f6f0;--ldcard:#fff;--ldink:#10231c;--ldmute:#55685f;--ldline:#e5e2d8;
   background:var(--cream);color:var(--ldink);overflow-x:clip}
