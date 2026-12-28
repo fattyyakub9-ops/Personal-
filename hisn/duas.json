@@ -263,7 +263,7 @@
     "chapter_no": 27,
     "chapter": "Morning and Evening Remembrances",
     "title": "Asking for Beneficial Knowledge",
-    "arabic": "اللهم إني أسألك علمًا نافعًا، ورزقًا طيبًا، وعملًا متقبلًا",
+    "arabic": "اللَّهُمَّ إِنِّي أَسْأَلُكَ عِلْمًا نَافِعًا، وَرِزْقًا طَيِّبًا، وَعَمَلًا مُتَقَبَّلًا",
     "transliteration": "Allāhumma innī as’aluka ‘ilman nāfi‘ā, wa rizqan ṭayyibā, wa ‘amalan mutaqabbalā.",
     "meaning": "O Allah, I ask You for beneficial knowledge, good and pure provision, and accepted deeds.",
     "note": "",
@@ -272,11 +272,15 @@
       "Once in the morning."
     ],
     "count": "Once",
-    "page": "p. 41",
-    "source": "Ibn Majah (925)",
-    "grade": "Ṣaḥīḥ according to al-Albānī",
+    "page": "p. 19",
+    "source": "",
+    "grade": "",
     "review": "",
-    "weak": false
+    "weak": false,
+    "book": "Sharḥ Adhkār aṣ-Ṣabāḥ wa al-Masāʾ, Shaykh Muḥammad Saʿīd Raslān",
+    "book_short": "SHAYKH RASLĀN · ADHKĀR AṢ-ṢABĀḤ",
+    "takhrij": "Reported by Ibn Mājah, and by Ibn as-Sunnī in ʿAmal al-Yawm wa al-Laylah, from Umm Salamah (may Allah be pleased with her)",
+    "grade_short": "Reported by Ibn Mājah and Ibn as-Sunnī (ʿAmal al-Yawm wa al-Laylah), from Umm Salamah (may Allah be pleased with her)"
   },
   {
     "id": 14,

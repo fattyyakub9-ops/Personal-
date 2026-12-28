@@ -68,8 +68,10 @@ def build_text(d):
         for w in d["when"]:
             out += [f"* {w}", ""]
         out.pop()
-    out += ["", f"📚 Reference: Hisn al-Muslim, {d['page']}."]
-    if d.get("grade_short"):  # owner-verified grading, quoted in full
+    out += ["", f"📚 Reference: {d.get('book', 'Hisn al-Muslim')}, {d['page']}."]
+    if d.get("takhrij"):  # takhrij quoted from the owner's source, no grading given
+        out += [f"📖 {d['takhrij']}."]
+    elif d.get("grade_short"):  # owner-verified grading, quoted in full
         g = d["grade"] if d["grade"].endswith((".", "”", ")")) else d["grade"] + "."
         g = g + "." if g.endswith(")") else g
         out += [f"📖 Narrated by {d['source']}.", f"⚖️ {g}"]
@@ -589,7 +591,7 @@ def build_serene_pro(d, path, highlight=None, credit=None):
     img.paste(pg, (int(cx - pw / 2), int(fy)), pm)
     dr.rounded_rectangle((cx - pw / 2 + 4, fy + 4, cx + pw / 2 - 4, fy + 52), 24, outline=(250, 236, 200), width=1)
     dr.text((cx, fy + 29), pill, font=fp, fill=(255, 255, 255), anchor="mm", features=["lnum"])
-    spaced(dr, (cx, fy + 74), f"HISN AL-MUSLIM  ·  {d['page'].upper()}",
+    spaced(dr, (cx, fy + 74), f"{d.get('book_short', 'HISN AL-MUSLIM')}  ·  {d['page'].upper()}",
            font("Cormorant.ttf", 24, "Bold"), (80, 98, 124), 3)
     if credit:
         fc = font("Cormorant-Italic.ttf", 27, "SemiBold Italic")
