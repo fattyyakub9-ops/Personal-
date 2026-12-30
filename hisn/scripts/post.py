@@ -536,7 +536,7 @@ def build_serene_pro(d, path, highlight=None, credit=None):
     foot_top = y1 - (250 if d.get("grade_short") else 196)
     inner = W - 2 * 150
     avail = foot_top - y - 24
-    fa, al, alh = fit(dr, d["arabic"], "Amiri-Bold.ttf", inner + 20, avail * 0.54, 68, 34, 1.85)
+    fa, al, alh = fit(dr, d["arabic"], "Amiri-Bold.ttf", inner + 20, avail * 0.54, 68, 34, 1.85, no_widow=True)
     meaning = d["meaning"].replace("\n\n", " ")
     me_h = avail - len(al) * alh - 70
     fm, ml, mlh = fit(dr, f"“{meaning}”", "Cormorant-Italic.ttf", inner + 40, me_h - 10, 42, 24, 1.3, "SemiBold Italic", no_widow=True)

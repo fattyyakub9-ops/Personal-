@@ -287,20 +287,23 @@
     "chapter_no": 27,
     "chapter": "Morning and Evening Remembrances",
     "title": "Seeking Refuge in Allah's Perfect Words",
-    "arabic": "أعوذُ بكلماتِ الله التَّاماتِ من شرِّ ما خلق",
+    "arabic": "أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ",
     "transliteration": "A‘ūdhu bikalimātillāhit-tāmmāti min sharri mā khalaq.",
     "meaning": "I seek refuge in the perfect words of Allah from the evil of what He has created.",
     "note": "",
-    "virtue": "",
+    "virtue": "Abu Hurayrah (may Allah be pleased with him) said: A man came to the Prophet ﷺ and said: “O Messenger of Allah, what I suffered from a scorpion that stung me last night!” He said: “Had you said, when you entered the evening: ‘I seek refuge in the perfect words of Allah from the evil of what He has created,’ it would not have harmed you.”",
     "when": [
       "Three times in the evening."
     ],
     "count": "3 times",
-    "page": "p. 42",
-    "source": "Ahmad; At-Tirmidhi (3604); its origin is in Muslim (2709)",
-    "grade": "Ṣaḥīḥ according to al-Albānī",
+    "page": "p. 61",
+    "source": "Muslim in his Ṣaḥīḥ (2709), from Abu Hurayrah (may Allah be pleased with him)",
+    "grade": "Shaykh Raslān: Ṣaḥīḥ",
     "review": "",
-    "weak": false
+    "weak": false,
+    "book": "Adhkār aṣ-Ṣabāḥ wa al-Masāʾ, Shaykh Muḥammad Saʿīd Raslān",
+    "book_short": "SHAYKH RASLĀN · ADHKĀR AṢ-ṢABĀḤ WA AL-MASĀʾ",
+    "grade_short": "Ṣaḥīḥ — reported by Muslim in his Ṣaḥīḥ (2709)"
   },
   {
     "id": 15,
